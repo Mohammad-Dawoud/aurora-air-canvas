@@ -13,194 +13,127 @@
     <!-- Lucide Vector Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     
-    <!-- MediaPipe Hands & Camera CDNs -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- MediaPipe Hands (same release as the model assets in app.js) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Ambient Background Lighting -->
-    <div class="ambient-glow bg-cyan"></div>
-    <div class="ambient-glow bg-purple"></div>
-
-    <!-- Hidden Video & Capture Layer -->
-
-    <!-- Main Workspace -->
-    <div id="app-container">
-        <!-- Interactive Drawing Workspace -->
+    <main id="app-container">
         <div id="canvas-wrapper">
             <video id="webcam" autoplay playsinline muted></video>
-            <canvas id="drawing-canvas"></canvas>
-            <canvas id="hands-overlay"></canvas>
-            <!-- Camera Init Button lives inside the canvas so position:absolute centers correctly -->
-            <button id="btn-start-camera" class="glass-button start-camera-btn">
-                <i data-lucide="video"></i>
-                <span>Initialize Camera Feed</span>
+            <canvas id="drawing-canvas" aria-label="Drawing surface"></canvas>
+            <canvas id="scan-overlay" aria-hidden="true"></canvas>
+            <canvas id="hands-overlay" aria-hidden="true"></canvas>
+            <button id="btn-start-camera" class="glass-button start-camera-btn" data-control-region>
+                <i data-lucide="video"></i><span>Initialize Camera Feed</span>
             </button>
         </div>
 
-        <!-- Glassmorphic Header HUD -->
-        <header class="hud-panel glass-panel header-hud animate-slide-down">
-            <div class="brand">
-                <div class="brand-logo">
-                    <div class="logo-core"></div>
-                </div>
-                <div class="brand-text">
-                    <h1>AURORA AIR CANVAS</h1>
-                    <p>Computer Vision Hand-Tracked Drawing</p>
-                </div>
+        <header class="glass-panel top-bar">
+            <div class="status" aria-label="Tracking status">
+                <h1>Aurora Air Canvas</h1>
+                <span id="camera-status" class="badge badge-error"><span class="badge-text">Webcam Inactive</span></span>
+                <span id="fps-val">00.0 <small>FPS</small></span>
+                <span id="gesture-badge" class="mode-badge mode-idle">
+                    <span class="gesture-icon" aria-hidden="true"><i data-lucide="hand"></i></span>
+                    <span id="gesture-text">IDLE</span>
+                </span>
             </div>
-            <div class="status-indicator">
-                <div id="camera-status" class="badge badge-error">
-                    <span class="pulse-dot"></span>
-                    <span class="badge-text">Webcam Inactive</span>
-                </div>
+            <div class="top-actions" data-control-region>
+                <button id="btn-guide" class="glass-button" aria-expanded="false" aria-controls="guide-panel">Guide</button>
+                <button id="btn-settings" class="glass-button" aria-expanded="false" aria-controls="settings-panel">Settings</button>
+                <button id="btn-whiteboard" class="glass-button" aria-pressed="false" title="Toggle whiteboard">
+                    <i data-lucide="presentation" aria-hidden="true"></i><span>Whiteboard</span>
+                </button>
+                <button id="btn-fullscreen" class="glass-button" aria-pressed="false" title="Fullscreen"><i data-lucide="maximize"></i><span>Fullscreen</span></button>
             </div>
         </header>
 
-        <!-- Right Side: Mode & System Diagnostics HUD -->
-        <aside class="hud-panel glass-panel right-hud animate-fade-in">
-            <div class="panel-section">
-                <h2>SYSTEM INFOMATION</h2>
-                <div class="diagnostics-grid">
-                    <div class="metric-card">
-                        <span class="metric-label">Engine Speed</span>
-                        <span id="fps-val" class="metric-value">00.0 <small>FPS</small></span>
-                    </div>
-                    <div class="metric-card">
-                        <span class="metric-label">Brush Size</span>
-                        <span id="brush-size-val" class="metric-value">08 <small>PX</small></span>
-                    </div>
-                </div>
-            </div>
+        <aside id="guide-panel" class="glass-panel popover" data-control-region hidden>
+            <h2>Hand gestures</h2>
+            <dl>
+                <dt>Draw</dt><dd>Pinch your thumb and index finger. Release to lift the pen.</dd>
+                <dt>Erase</dt><dd>Raise four fingers and fold your thumb. Move your palm to erase.</dd>
+                <dt>Select</dt><dd>Raise only your index finger. Hold it over a color on the right to select it.</dd>
+                <dt>Idle</dt><dd>Close your hand to stop.</dd>
+                <dt>Clear</dt><dd>Hold all five fingers open for two seconds. Undo restores the canvas.</dd>
+            </dl>
+            <p><kbd>Z</kbd> Undo · <kbd>Y</kbd> Redo · <kbd>C</kbd> Clear · <kbd>S</kbd> Save · <kbd>W</kbd> Background · <kbd>Space</kbd> Scan</p>
+        </aside>
 
-            <div class="panel-section">
-                <h2>ACTIVE GESTURE</h2>
-                <div id="gesture-badge" class="mode-badge mode-idle">
-                    <i data-lucide="hand"></i>
-                    <span id="gesture-text">IDLE</span>
-                </div>
-                
-                <div class="finger-status-list">
-                    <div class="finger-item" id="finger-thumb">
-                        <span class="finger-indicator"></span>
-                        <span class="finger-name">Thumb</span>
-                    </div>
-                    <div class="finger-item" id="finger-index">
-                        <span class="finger-indicator"></span>
-                        <span class="finger-name">Index</span>
-                    </div>
-                    <div class="finger-item" id="finger-middle">
-                        <span class="finger-indicator"></span>
-                        <span class="finger-name">Middle</span>
-                    </div>
-                    <div class="finger-item" id="finger-ring">
-                        <span class="finger-indicator"></span>
-                        <span class="finger-name">Ring</span>
-                    </div>
-                    <div class="finger-item" id="finger-pinky">
-                        <span class="finger-indicator"></span>
-                        <span class="finger-name">Pinky</span>
-                    </div>
-                </div>
+        <aside id="settings-panel" class="glass-panel popover" data-control-region hidden>
+            <h2>Settings</h2>
+            <div class="setting-row" role="group" aria-label="Performance mode">
+                <button class="glass-button" data-profile="performance" aria-pressed="true">Performance</button>
+                <button class="glass-button" data-profile="balanced" aria-pressed="false">Balanced</button>
+                <button class="glass-button" data-profile="high" aria-pressed="false">High Quality</button>
             </div>
-
-            <div class="panel-section recognition-section">
-                <h2>ALPHABET RECOGNITION</h2>
-                <div class="recognition-box">
-                    <div id="recognized-letter" class="letter-placeholder">?</div>
-                    <div class="recognition-meta">
-                        <span class="meta-label">Match Probability</span>
-                        <span id="recognition-confidence" class="meta-value">00.0%</span>
-                    </div>
+            <div class="setting-row" role="group" aria-label="Color selection dwell duration">
+                <button class="glass-button" data-dwell-step="-100" aria-label="Shorter dwell">−</button>
+                <output id="dwell-duration" aria-label="Color selection dwell duration">850 ms</output>
+                <button class="glass-button" data-dwell-step="100" aria-label="Longer dwell">+</button>
+            </div>
+            <div class="setting-row">
+                <button id="btn-debug" class="glass-button" aria-expanded="false" aria-controls="tracking-debug">Debug</button>
+            </div>
+            <section id="tracking-debug" hidden>
+                <div class="finger-status-list" aria-label="Finger status">
+                    <span class="finger-item" id="finger-thumb">thumb</span>
+                    <span class="finger-item" id="finger-index">index</span>
+                    <span class="finger-item" id="finger-middle">middle</span>
+                    <span class="finger-item" id="finger-ring">ring</span>
+                    <span class="finger-item" id="finger-pinky">pinky</span>
                 </div>
-                <button id="btn-recognize" class="glass-button btn-accent" disabled>
-                    <i data-lucide="cpu"></i>
-                    <span>Scan Drawing</span>
-                </button>
+                <pre id="tracking-debug-values"></pre>
+            </section>
+        </aside>
+
+        <aside id="scan-panel" class="glass-panel popover" data-control-region hidden>
+            <h2>Alphabet recognition</h2>
+            <div class="recognition-box">
+                <strong id="recognized-letter" class="letter-placeholder">?</strong>
+                <span>Match <span id="recognition-confidence">00.0%</span></span>
+                <button id="btn-recognize" class="glass-button btn-accent" disabled><i data-lucide="cpu"></i>Scan Drawing</button>
             </div>
         </aside>
 
-        <!-- Left Side: Canvas Action Panel -->
-        <aside class="hud-panel glass-panel left-hud animate-fade-in">
-            <div class="panel-section">
-                <h2>CANVAS TYPE</h2>
-                <div class="canvas-type-selector">
-                    <button id="type-camera" class="type-button active">
-                        <i data-lucide="camera"></i>
-                        <span>Camera</span>
-                    </button>
-                    <button id="type-whiteboard" class="type-button">
-                        <i data-lucide="presentation"></i>
-                        <span>Whiteboard</span>
-                    </button>
-                </div>
-            </div>
+        <div id="clear-warning" class="glass-panel clear-warning" hidden>
+            <span>Keep your palm open to clear the canvas. Undo can restore it.</span>
+            <progress id="clear-progress" max="1" value="0" aria-label="Clear hold progress"></progress>
+        </div>
 
-            <div class="panel-section actions-section">
-                <h2>ACTIONS</h2>
-                <div class="actions-grid">
-                    <button id="btn-undo" class="glass-button" title="Undo Stroke">
-                        <i data-lucide="undo-2"></i>
-                        <span>Undo</span>
-                    </button>
-                    <button id="btn-redo" class="glass-button" title="Redo Stroke">
-                        <i data-lucide="redo-2"></i>
-                        <span>Redo</span>
-                    </button>
-                    <button id="btn-clear" class="glass-button btn-danger" title="Clear Canvas">
-                        <i data-lucide="trash-2"></i>
-                        <span>Clear</span>
-                    </button>
-                    <button id="btn-export" class="glass-button btn-success" title="Save Masterpiece">
-                        <i data-lucide="download"></i>
-                        <span>Export</span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="panel-section instructions-section">
-                <h2>SHORTCUTS</h2>
-                <ul class="shortcuts-list">
-                    <li><kbd>W</kbd> Toggle Whiteboard</li>
-                    <li><kbd>Z</kbd> / <kbd>Y</kbd> Undo / Redo</li>
-                    <li><kbd>C</kbd> Clear Canvas</li>
-                    <li><kbd>S</kbd> Save Artwork</li>
-                    <li><kbd>Space</kbd> Scan Drawing</li>
-                </ul>
-            </div>
+        <aside id="color-palette" class="glass-panel color-palette" data-control-region aria-label="Brush colors">
+            <button class="color-bubble active" data-color="Cyan" style="--bubble-color: rgb(0, 240, 255);" aria-label="Cyan" aria-pressed="true" title="Cyan"></button>
+            <button class="color-bubble" data-color="Purple" style="--bubble-color: rgb(255, 85, 210);" aria-label="Purple" aria-pressed="false" title="Purple"></button>
+            <button class="color-bubble" data-color="Green" style="--bubble-color: rgb(125, 255, 90);" aria-label="Green" aria-pressed="false" title="Green"></button>
+            <button class="color-bubble" data-color="White" style="--bubble-color: rgb(245, 245, 255);" aria-label="White" aria-pressed="false" title="White"></button>
+            <button class="color-bubble" data-color="Red" style="--bubble-color: rgb(255, 80, 80);" aria-label="Red" aria-pressed="false" title="Red"></button>
         </aside>
 
-        <!-- Bottom: Palette & Brush Configurator Dock -->
-        <footer class="hud-panel glass-panel bottom-hud animate-slide-up">
-            <div class="dock-section color-picker-section">
-                <span class="dock-label">BRUSH COLOR</span>
-                <div class="color-palette">
-                    <!-- Custom color bubbles with neon glows -->
-                    <button class="color-bubble active" data-color="Cyan" style="--bubble-color: rgb(0, 240, 255);" title="Neon Cyan"></button>
-                    <button class="color-bubble" data-color="Purple" style="--bubble-color: rgb(255, 85, 210);" title="Neon Purple"></button>
-                    <button class="color-bubble" data-color="Green" style="--bubble-color: rgb(125, 255, 90);" title="Neon Green"></button>
-                    <button class="color-bubble" data-color="White" style="--bubble-color: rgb(245, 245, 255);" title="Electric White"></button>
-                    <button class="color-bubble" data-color="Red" style="--bubble-color: rgb(255, 80, 80);" title="Vibrant Red"></button>
-                </div>
+        <footer id="drawing-toolbar" class="glass-panel drawing-toolbar" data-control-region aria-label="Drawing tools">
+            <div class="tool-group" role="group" aria-label="Pointer tools and size">
+                <button id="tool-pen" class="glass-button icon-button" aria-pressed="true" aria-label="Pointer pen" title="Pointer pen"><i data-lucide="pen-tool"></i></button>
+                <button id="tool-eraser" class="glass-button icon-button" aria-pressed="false" aria-label="Pointer eraser" title="Pointer eraser"><i data-lucide="eraser"></i></button>
+                <button class="glass-button step" data-size="brush" data-step="-1" aria-label="Decrease pen size">−</button>
+                <output id="brush-size-val" aria-label="Pen size" title="Pen size">8 px</output>
+                <button class="glass-button step" data-size="brush" data-step="1" aria-label="Increase pen size">+</button>
+                <button class="glass-button step" data-size="eraser" data-step="-4" aria-label="Decrease eraser size">−</button>
+                <output id="eraser-size-val" aria-label="Eraser size" title="Eraser size">42 px</output>
+                <button class="glass-button step" data-size="eraser" data-step="4" aria-label="Increase eraser size">+</button>
             </div>
-
-            <div class="dock-divider"></div>
-
-            <div class="dock-section size-slider-section">
-                <span class="dock-label">BRUSH SIZE</span>
-                <div class="slider-wrapper">
-                    <input type="range" id="brush-size-slider" min="3" max="42" value="8" step="1">
-                    <span id="slider-indicator">8px</span>
-                </div>
+            <div class="tool-group" role="group" aria-label="Canvas actions">
+                <button id="btn-undo" class="glass-button icon-button" aria-label="Undo" title="Undo"><i data-lucide="undo-2"></i></button>
+                <button id="btn-redo" class="glass-button icon-button" aria-label="Redo" title="Redo"><i data-lucide="redo-2"></i></button>
+                <button id="btn-clear" class="glass-button icon-button" aria-label="Clear" title="Clear"><i data-lucide="trash-2"></i></button>
+                <button id="btn-export" class="glass-button icon-button" aria-label="Save" title="Save"><i data-lucide="download"></i></button>
+                <button id="btn-landmarks" class="glass-button icon-button" aria-label="Landmarks" title="Landmarks" aria-pressed="true"><i data-lucide="scan-line"></i></button>
+                <button id="btn-scan" class="glass-button icon-button" aria-label="Scan" title="Scan" aria-expanded="false" aria-controls="scan-panel"><i data-lucide="scan-text"></i></button>
             </div>
         </footer>
-
-        <!-- Toast Notification Panel -->
+        <div id="select-cursor" aria-hidden="true" hidden></div>
         <div id="toast-container"></div>
-    </div>
-
+    </main>
     <script src="app.js"></script>
 </body>
 </html>
