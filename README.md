@@ -2,6 +2,8 @@
 
 [اقرأ التوثيق بالعربية](README.ar.md)
 
+[Download the Windows offline bundle](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.0.0/Air-Canvas-v1.0.0-Offline.zip) · [Release notes and SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.0.0)
+
 <div align="center">
 
 <img src="web/assets/logo.svg" alt="Air Canvas logo" width="64">
@@ -15,6 +17,8 @@ Air Canvas is the educational edition of [Aurora Air Canvas](https://github.com/
 </div>
 
 ---
+
+![Air Canvas running in English with the whiteboard and gesture guide open](docs/screenshots/air-canvas-v1-en.png)
 
 ## 🎯 What is this?
 
@@ -98,6 +102,8 @@ Serve the complete web folder through a static host. The web edition uses relati
 The app submits frames to the local MediaPipe model in the browser. The camera starts on request and releases its tracks when stopped or when the page closes. PNG exports contain the drawing layer. Browser storage holds the language preference. Repository links in **About the project** are optional external pages and open only when followed.
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for the pinned versions and licenses, and [the integrity manifest](THIRD_PARTY_MANIFEST.json) for file sizes and SHA-256 checksums.
+
+MediaPipe Hands Legacy is the tracking engine in this release. Google ended its support in March 2023. The third-party notices describe the supported successor and the scope of the security review.
 
 ---
 
