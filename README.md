@@ -18,7 +18,7 @@
 
 ## 🎯 What is this?
 
-Aurora Air Canvas turns your webcam into a touchless drawing tablet. Using **Google MediaPipe Hands** running entirely in the browser, it tracks your hand in real time and maps gestures to drawing actions — draw in the air with your index finger, erase with a fist pinch, clear the canvas with an open palm.
+Aurora Air Canvas turns your webcam into a touchless drawing tablet. Using **Google MediaPipe Hands** running entirely in the browser, it tracks your hand in real time and maps gestures to drawing actions — draw in the air by pinching your thumb and index finger, erase with four fingers raised and the thumb folded, select colours with your index finger, and clear the canvas with an open palm.
 
 Built with a **glassmorphic dark-mode HUD**, neon glow strokes, and smooth anti-aliased line rendering — no native app, no backend, no dependencies to install.
 
@@ -27,11 +27,11 @@ Built with a **glassmorphic dark-mode HUD**, neon glow strokes, and smooth anti-
 ## ✨ Features
 
 - 🖐️ **Real-time single-hand tracking** via MediaPipe Hands (WebAssembly, runs fully in-browser)
-- ✏️ **Air drawing** with index finger — smooth lerp-interpolated neon strokes
+- ✏️ **Air drawing** with a thumb–index pinch — smooth lerp-interpolated neon strokes
 - 🎨 **5 neon brush colours** — Cyan, Purple, Green, White, Red — switchable by gesture or click
-- 🔲 **Pinch eraser** — closed-fist pinch gesture to erase
-- 📏 **Gesture brush resize** — pinch + middle finger to dynamically resize brush
-- 🖐️ **Open-palm clear** — hold open palm to wipe the canvas
+- 4️⃣ **Four-finger eraser** — extend four fingers with the thumb folded
+- 📏 **Adjustable brush and eraser sizes** — use the toolbar controls
+- 🖐️ **Open-palm clear** — hold all five fingers open for 2 seconds to clear the canvas; undo can restore it
 - ↩️ **Undo / Redo** with full stroke history stack
 - 💾 **Export to PNG** — downloads your artwork as a transparent PNG
 - 📷 **Camera / Whiteboard modes** — toggle between live video background and solid canvas
@@ -46,11 +46,13 @@ Built with a **glassmorphic dark-mode HUD**, neon glow strokes, and smooth anti-
 
 | Hand Gesture | Action |
 |---|---|
-| ☝️ Index finger up (alone) | **Draw** |
-| ✌️ Index + Middle fingers up | **Select** colour from palette |
-| 🤏 Fist pinch (thumb + index, finger DOWN) | **Erase** |
-| 🤏 Fist pinch + Middle finger up | **Resize** brush (move hand apart/together) |
-| 🖐️ Open palm held for ~0.7s | **Clear** entire canvas |
+| 🤏 Pinch (thumb + index finger) | **Draw** |
+| ☝️ Index finger up (alone) | **Move cursor / select colour** by hovering over a palette colour for 850 ms (default) |
+| 4️⃣ Four fingers up (thumb folded) | **Erase** |
+| ✊ Closed fist | **Idle** — stop drawing, erasing and selecting |
+| 🖐️ All five fingers extended for 2 seconds | **Clear** entire canvas (undo available) |
+
+> These gestures apply to the customised web version. Only palette colours can be selected by hovering; other toolbar controls use the mouse, touch or supported keyboard shortcuts.
 
 ---
 
@@ -110,8 +112,8 @@ aurora-air-canvas/
 ### Web App (Browser)
 
 ```
-MediaPipe Camera Util
-        │ frame (30fps)
+Camera video stream
+        │ frame (up to 30 processing FPS)
         ▼
   Hands.send(videoFrame)
         │ landmarks [21 points × {x,y,z}]
@@ -119,8 +121,8 @@ MediaPipe Camera Util
   onHandTrackingResults()
    ├─ detectFingerStates()    → which fingers are extended?
    ├─ pinch distance calc     → thumb tip ↔ index tip distance
-   ├─ Gesture state machine   → DRAW / ERASE / SELECT / RESIZE / CLEAR / IDLE
-   └─ drawHandSkeleton()      → cursor ring on hands-overlay canvas
+   ├─ Gesture state machine   → DRAW / ERASE / SELECT / CLEAR / IDLE
+   └─ renderHandOverlay()     → hand landmarks and cursor on separate overlay
         │
         ▼
   handleDrawOrEraseStep()     → lerp-smoothed point → drawSegment()
@@ -132,11 +134,15 @@ MediaPipe Camera Util
 ### Gesture Priority (highest → lowest)
 
 ```
-CLEAR (open palm hold)  →  DRAW (index up)  →  SELECT (index+middle)
-  →  RESIZE (pinch+middle)  →  ERASE (fist pinch)  →  IDLE
+Four fingers extended:
+  thumb extended → CLEAR (hold 2s)
+  thumb folded   → ERASE
+  thumb uncertain → IDLE
+Otherwise:
+  DRAW (thumb–index pinch) → SELECT (index alone) → IDLE
 ```
 
-> **Why DRAW before ERASE?** When pointing with the index finger, the thumb is naturally close to the hand — well within a loose pinch threshold. By checking DRAW first and requiring a *closed-fist* pinch (index finger curled) for ERASE, accidental erasure is eliminated.
+> **Why distinguish thumb states?** With four fingers extended, a clearly folded thumb activates the eraser and a clearly extended thumb enables the two-second clear countdown. An uncertain thumb position is treated as idle to reduce accidental erasing or clearing.
 
 ---
 
