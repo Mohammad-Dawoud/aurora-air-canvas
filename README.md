@@ -1,4 +1,6 @@
-# ✋ Aurora Air Canvas
+# Air Canvas · الرسم في الهواء
+
+[اقرأ التوثيق بالعربية](README.ar.md)
 
 <div align="center">
 
@@ -8,7 +10,9 @@
 ![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
 ![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=for-the-badge)
 
-**Real-time hand-tracking air drawing in the browser. No plugins. No installs. Pure CV magic.**
+**Draw in the air using AI-powered hand tracking.**
+
+Air Canvas is the educational edition of [Aurora Air Canvas](https://github.com/shard-c6/aurora-air-canvas), built for a school science exhibition.
 
 [Live Demo](#) · [Report Bug](../../issues) · [Request Feature](../../issues)
 
@@ -26,6 +30,8 @@ Built with a **glassmorphic dark-mode HUD**, a solid-colour pen, geometric tools
 
 ## ✨ Features
 
+- 🌐 **Arabic and English** — the interface opens in Arabic with right-to-left layout. Change the language in **Settings**. The app remembers the preference where browser storage is available.
+- 🎓 **Gesture guide and About the project** — illustrated hand poses and a student-friendly explanation of the camera, model, geometry, and drawing layers
 - 🖐️ **Real-time single-hand tracking** via MediaPipe Hands (WebAssembly, runs fully in-browser)
 - ✏️ **Freehand Pen** — a solid-colour stroke with rounded ends and joins
 - 📐 **Geometric shapes** — Straight Line, Rectangle, Square, Circle, and Triangle, with a live outline preview
@@ -58,7 +64,7 @@ Built with a **glassmorphic dark-mode HUD**, a solid-colour pen, geometric tools
 
 ## Drawing tools
 
-Choose **Freehand Pen** for solid-colour strokes, or open **Shapes** and choose an outline tool. Set the colour and pen size before drawing.
+Choose **Freehand Pen** for solid-colour strokes, or open **Shapes** and choose an outline tool. Set the colour and pen size before drawing. The ten swatches sit in a single row at the top.
 
 - **Hand** — pinch to set the start, move while pinching to preview the shape, then release to place it.
 - **Mouse or touchscreen** — press, drag, and release on the canvas.
@@ -85,7 +91,7 @@ python -m http.server 9011 --bind 127.0.0.1 --directory web
 
 Drop the `web/` folder onto [GitHub Pages](https://pages.github.com/), [Vercel](https://vercel.com/), [Netlify](https://netlify.com/), or [Surge](https://surge.sh/) — it works with zero configuration.
 
-> **Camera permissions required.** The browser will prompt for webcam access when you click "Initialize Camera Feed". MediaPipe models are streamed from the jsDelivr CDN on first load (~8 MB, cached after that).
+> **Camera permissions required.** The browser will prompt for webcam access when you click "Initialize Camera Feed". MediaPipe and its model assets load from jsDelivr, and Lucide icons load from unpkg when those resources are not cached. The web app processes camera frames in the browser and has no video upload step for hand tracking. The Cairo font is served with the app.
 
 ---
 
@@ -96,6 +102,8 @@ aurora-air-canvas/
 ├── web/                        # ← Deploy this folder
 │   ├── index.html              # App shell & HUD markup
 │   ├── app.js                  # Core engine: tracking, gestures, drawing and history
+│   ├── i18n.js                 # Arabic and English UI text
+│   ├── assets/                 # SVGs, Cairo font, and font licence
 │   └── style.css               # Glassmorphic design system
 │
 ├── hand_tracking/
@@ -158,9 +166,9 @@ Otherwise:
 
 ---
 
-## 🛠️ Python Backend (Optional)
+## 🛠️ Original Python desktop app (optional)
 
-The `web/` folder is fully self-contained. The Python modules in the root are an **optional standalone version** using OpenCV for rendering (useful for offline demos or Raspberry Pi deployments).
+The `web/` folder is fully self-contained. The Python modules are the original optional standalone desktop app. They use OpenCV for rendering and have their own setup and alphabet recogniser. This edition's Arabic UI, illustrations, and web drawing enhancements apply to the browser app.
 
 ### Setup
 
@@ -196,8 +204,8 @@ The UI is built with a custom CSS design system — no frameworks, no Tailwind.
 | Neon Cyan | `rgb(0, 240, 255)` |
 | Neon Purple | `rgb(255, 85, 210)` |
 | Neon Green | `rgb(125, 255, 90)` |
-| Font (headings) | Space Grotesk |
-| Font (body/UI) | Inter |
+| Arabic UI | Cairo |
+| English UI | Inter or a system sans-serif |
 
 The drawing layer uses solid colours and rounded strokes. Shape previews and hand landmarks use their own canvas layers.
 
@@ -250,7 +258,8 @@ Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more informa
 - [Google MediaPipe](https://mediapipe.dev/) — hand landmark detection models
 - [Lucide Icons](https://lucide.dev/) — icon library
 - [jsDelivr](https://www.jsdelivr.com/) — CDN for MediaPipe WASM bundles
-- [Google Fonts](https://fonts.google.com/) — Space Grotesk & Inter typefaces
+- [Aurora Air Canvas by shard-c6](https://github.com/shard-c6/aurora-air-canvas) — original MIT-licensed project
+- [Cairo](https://github.com/google/fonts/tree/main/ofl/cairo) — bundled Arabic font under the [SIL Open Font License](web/assets/cairo-OFL.txt)
 
 ---
 

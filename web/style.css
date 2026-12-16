@@ -1,3 +1,11 @@
+@font-face {
+    font-family: Cairo;
+    src: url("assets/cairo.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 200 1000;
+    font-display: swap;
+}
+
 :root {
     color-scheme: dark;
     --active-accent: #00f0ff;
@@ -9,15 +17,21 @@
     --palette-padding: 8px;
     --palette-gap: 12px;
     --palette-clearance: calc(var(--palette-inset) + 2 * var(--swatch-size) + var(--palette-gap) + 2 * var(--palette-padding) + 12px);
-    font-family: Inter, sans-serif;
+    --ui-font: Inter, "Segoe UI", sans-serif;
+    --heading-font: "Space Grotesk", var(--ui-font);
+    font-family: var(--ui-font);
     color: #eaf4ff;
     background: #0a0a0f;
+}
+html:lang(ar) {
+    --ui-font: Cairo, Tahoma, "Segoe UI", sans-serif;
+    --heading-font: var(--ui-font);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; }
 #app-container { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; }
-#canvas-wrapper { position: absolute; inset: 0; overflow: hidden; background: #0a0a0f; }
+#canvas-wrapper { position: absolute; inset: 0; overflow: hidden; background: #0a0a0f; direction: ltr; }
 #webcam, #canvas-wrapper canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #webcam { object-fit: cover; object-position: center; transform: scaleX(-1); opacity: 0; pointer-events: none; }
 #canvas-wrapper.streaming #webcam { opacity: 1; }
@@ -31,7 +45,7 @@ body { margin: 0; overflow: hidden; }
     border: 1px solid var(--glass-border);
     border-radius: 12px;
 }
-.glass-panel { box-shadow: 0 8px 24px #0006; backdrop-filter: blur(12px); }
+.glass-panel { box-shadow: 0 5px 16px #0005; backdrop-filter: blur(10px); }
 .glass-button {
     appearance: none;
     min-height: 32px;
@@ -69,9 +83,15 @@ button[aria-pressed="true"], button[aria-expanded="true"], button.active { borde
     display: flex; align-items: center; gap: 7px;
 }
 .status { min-width: 0; flex-wrap: wrap; }
-.top-actions { pointer-events: auto; }
-h1 { font: 700 clamp(.85rem, 1.5vw, 1.12rem) 'Space Grotesk', sans-serif; margin: 0; color: #eaf4ff; }
-h2 { font: 650 1rem 'Space Grotesk', sans-serif; margin: 0 0 8px; }
+.top-actions { pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+.brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.brand-logo { flex: none; width: 32px; height: 32px; }
+.brand-copy { min-width: 0; }
+h1 { font: 700 clamp(.9rem, 1.5vw, 1.16rem) var(--heading-font); line-height: 1.25; margin: 0; color: #eaf4ff; }
+.tagline { margin: 2px 0 0; color: #bbcddd; font-size: .7rem; line-height: 1.3; }
+h2, h3 { font-family: var(--heading-font); line-height: 1.4; }
+h2 { margin: 0; font-size: 1rem; }
+h3 { margin: 12px 0 4px; font-size: .87rem; color: #9de8f3; }
 .badge, .mode-badge, #fps-val { font-size: .69rem; padding: 3px 6px; border-radius: 8px; background: #0007; }
 .badge-success, .mode-select { color: #93ffd4; }
 .badge-error, .mode-erase, .mode-clear { color: #ff9aa9; }
@@ -90,9 +110,10 @@ h2 { font: 650 1rem 'Space Grotesk', sans-serif; margin: 0 0 8px; }
 .tool-group { gap: 5px; justify-content: center; }
 .tool-group + .tool-group { border-inline-start: 1px solid var(--glass-border); padding-inline-start: 8px; }
 .icon-button, .step { min-width: 32px; padding: 3px; }
-.tool-group output { min-width: 34px; text-align: center; font: .68rem Inter, sans-serif; }
+.tool-group output { min-width: 34px; text-align: center; font-size: .68rem; white-space: nowrap; }
 #eraser-size-val { color: #ffb2c1; }
 .color-palette {
+    direction: ltr;
     --color-gap: clamp(6px, 1.8vw, 12px);
     --color-size: min(52px, calc((100vw - 30px - 9 * var(--color-gap)) / 10));
     justify-self: center;
@@ -127,7 +148,7 @@ h2 { font: 650 1rem 'Space Grotesk', sans-serif; margin: 0 0 8px; }
 .popover {
     position: absolute; z-index: 12; right: var(--palette-clearance); top: 52px;
     width: min(420px, calc(100% - var(--palette-clearance) - 6px)); max-height: calc(100% - 150px);
-    overflow: auto; padding: 12px; font-size: .8rem;
+    overflow: auto; padding: 12px; font-size: .8rem; text-align: start; line-height: 1.55;
 }
 .top-controls > .popover {
     position: relative;
@@ -137,11 +158,33 @@ h2 { font: 650 1rem 'Space Grotesk', sans-serif; margin: 0 0 8px; }
     max-height: max(80px, calc(100dvh - 190px));
     pointer-events: auto;
 }
-#shape-panel { inset: auto var(--palette-clearance) 58px auto; width: max-content; max-width: calc(100% - var(--palette-clearance) - 6px); }
+#shape-panel {
+    inset: auto auto 58px;
+    inset-inline-end: var(--palette-clearance);
+    width: max-content;
+    max-width: calc(100% - var(--palette-clearance) - 6px);
+}
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
+.panel-close { flex: none; }
+.gesture-guide, .shortcut-list, .tech-list, .project-links { margin: 0; padding: 0; list-style: none; }
+.gesture-guide li { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 8px; padding-block: 5px; }
+.gesture-guide li + li { border-block-start: 1px solid var(--glass-border); }
+.gesture-illustration { color: #8fe6d8; width: 42px; height: 42px; }
+.gesture-guide strong { font-size: .84rem; }
+.gesture-guide p, .guide-note, #about-panel p { margin: 3px 0; }
+.shortcut-list, .tech-list, .project-links { display: flex; flex-wrap: wrap; gap: 5px 10px; margin-block-start: 8px; }
+.shortcut-list kbd { display: inline-block; min-width: 1.2em; text-align: center; color: #9de8f3; }
+#about-panel ol { margin: 4px 0; padding-inline-start: 22px; }
+#about-panel ol li + li { margin-block-start: 4px; }
+#about-panel a { color: #9de8f3; }
+:lang(ar) #about-panel ol { list-style-type: arabic-indic; }
 .setting-row { flex-wrap: wrap; margin-bottom: 8px; min-height: 30px; }
-#dwell-duration { min-width: 65px; text-align: center; }
-#tracking-debug pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .68rem; }
-.finger-status-list { display: flex; gap: 7px; }
+#dwell-duration { min-width: 72px; text-align: center; white-space: nowrap; }
+.setting-label { flex-basis: 100%; }
+.language-setting { gap: 9px; }
+.language-setting select { padding-inline-end: 12px; }
+#tracking-debug pre { white-space: pre-wrap; overflow-wrap: anywhere; font: .72rem/1.6 var(--ui-font); text-align: start; }
+.finger-status-list { display: flex; flex-wrap: wrap; gap: 7px; }
 .finger-item { opacity: .6; text-transform: capitalize; }
 .finger-item.active { color: #9df890; opacity: 1; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; margin: 0; }
@@ -165,7 +208,7 @@ dd { margin: 0; }
 }
 .clear-warning progress { display: block; margin-top: 5px; width: 100%; accent-color: #ffb556; }
 #toast-container {
-    position: absolute; inset: calc(100% + 8px) 0 auto auto;
+    position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0;
     display: grid; justify-items: end; gap: 6px;
     max-width: calc(100% - 10px);
 }
@@ -176,14 +219,25 @@ dd { margin: 0; }
 }
 .toast svg { width: 15px; height: 15px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 860px) {
+    .top-bar { flex-wrap: wrap; }
+    .status { flex: 1 1 250px; }
+}
 @media (max-width: 710px) {
     .top-bar { min-height: 58px; }
     .tool-group + .tool-group { border: 0; padding: 0; }
     .drawing-toolbar { gap: 5px 10px; }
     .start-camera-btn.camera-running, #shape-panel { bottom: 98px; }
 }
+@media (max-width: 600px) {
+    .top-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .top-actions { justify-content: flex-start; gap: 5px; }
+    .tagline { display: none; }
+}
 @media (max-width: 470px) {
     .top-bar { min-height: 72px; }
+    .brand-logo { width: 24px; height: 24px; }
+    .status .badge, .status .mode-badge, #fps-val { white-space: nowrap; }
     :root { --swatch-size: clamp(32px, calc((100dvh - 128px) / 5), 42px); --palette-padding: 6px; --palette-gap: 9px; }
     .tool-group { flex-wrap: wrap; }
     .start-camera-btn:not(.camera-running) { max-width: calc(100% - 24px); }

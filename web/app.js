@@ -3,6 +3,15 @@
  * High-performance hand tracking, gesture state machine, and canvas drawing
  */
 
+const { t, message, display, number, measure } = localization;
+const toastMessages = new Map();
+
+class CameraUiError extends Error {}
+
+function cameraErrorMessage(error, fallback) {
+    return message(error instanceof CameraUiError ? error.message : fallback);
+}
+
 // Camera and tracking settings. Keep the package and its model assets on the same release.
 const tracking = {
     assets: 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
@@ -35,9 +44,9 @@ const thumbThresholds = {
 };
 
 const performanceModes = {
-    performance: { label: 'Performance', width: 640, height: 480, modelComplexity: 0 },
-    balanced: { label: 'Balanced', width: 640, height: 480, modelComplexity: 1 },
-    high: { label: 'High Quality', width: 1280, height: 720, modelComplexity: 1 }
+    performance: { label: 'profile.performance', width: 640, height: 480, modelComplexity: 0 },
+    balanced: { label: 'profile.balanced', width: 640, height: 480, modelComplexity: 1 },
+    high: { label: 'profile.high', width: 1280, height: 720, modelComplexity: 1 }
 };
 const fingerJoints = { thumb: 1, index: 5, middle: 9, ring: 13, pinky: 17 };
 
@@ -60,13 +69,15 @@ let lastConfirmedSelectAt = null;
 let lastGestureAt = null;
 let measurementTimer = null;
 let nextDebugUpdate = 0;
+let lastFps = 0;
+let cameraAction = 'camera.start';
 
 const diagnostics = {
-    camera: 'Stopped', model: 'Not loaded', track: 'None', hands: 0,
-    index: null, errors: 0, lastError: 'None',
+    camera: 'camera.inactive', model: 'notLoaded', track: 'none', hands: 0,
+    index: null, errors: 0, lastError: message('debug.none'),
     rawGesture: 'IDLE', hand: null, indexScreen: null,
-    hover: null, dwellElapsed: 0, dwellStatus: 'Idle', dwellReset: '-',
-    gestureReason: '-', clearElapsed: 0, clearReset: '-'
+    hover: null, dwellElapsed: 0, dwellStatus: 'idle', dwellReset: '—',
+    gestureReason: '—', clearElapsed: 0, clearReset: '—'
 };
 
 // Global Application State
@@ -171,6 +182,7 @@ window.addEventListener('DOMContentLoaded', () => {
     resizeCanvases();
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(resizeCanvases).observe(document.getElementById('canvas-wrapper'));
+        new ResizeObserver(invalidateControlGeometry).observe(document.querySelector('.top-controls'));
     } else {
         window.addEventListener('resize', resizeCanvases);
     }
@@ -178,11 +190,9 @@ window.addEventListener('DOMContentLoaded', () => {
     // Bind Event Listeners
     setupEventBindings();
     
-    // Load Lucide Icons
+    renderLanguage();
     renderIcons();
-    
-    // Show welcome toast
-    showToast('Aurora Canvas Ready. Start webcam to draw!', 'info');
+    showToast('toast.ready');
 });
 
 /**
@@ -249,7 +259,7 @@ function setupEventBindings() {
             cameraWanted = true;
             restarts = 0;
             diagnostics.errors = 0;
-            diagnostics.lastError = 'None';
+            diagnostics.lastError = message('debug.none');
             initializeWebcam();
         }
     });
@@ -262,10 +272,14 @@ function setupEventBindings() {
         });
     });
     bindPanels();
+    document.getElementById('language-select').addEventListener('change', event => {
+        localization.setLanguage(event.target.value);
+        renderLanguage();
+    });
     document.querySelectorAll('[data-dwell-step]').forEach(button => {
         button.addEventListener('click', () => {
             state.dwellMs = Math.min(2450, Math.max(350, state.dwellMs + Number(button.dataset.dwellStep)));
-            document.getElementById('dwell-duration').textContent = state.dwellMs + ' ms';
+            document.getElementById('dwell-duration').textContent = measure(state.dwellMs, 'ms');
         });
     });
     document.querySelectorAll('[data-size]').forEach(button => {
@@ -274,7 +288,7 @@ function setupEventBindings() {
             const key = eraser ? 'eraserSize' : 'brushSize';
             state[key] = Math.max(eraser ? 12 : 3, Math.min(eraser ? 120 : 42, state[key] + Number(button.dataset.step)));
             const output = eraser ? document.getElementById('eraser-size-val') : brushSizeValEl;
-            output.textContent = state[key] + ' px';
+            output.textContent = measure(state[key], 'px');
             cancelShape();
             commitCurrentStroke();
         });
@@ -329,7 +343,7 @@ function setupEventBindings() {
             document.documentElement.style.setProperty('--active-accent', activeColorValue);
             document.documentElement.style.setProperty('--active-accent-glow', 'color-mix(in srgb, ' + activeColorValue + ' 35%, transparent)');
             
-            showToast('Selected Color: ' + colorName, 'info');
+            showToast(message('toast.color', { color: message('color.' + colorName) }));
         });
     });
 
@@ -375,7 +389,8 @@ function toggleWhiteboard() {
 
 function bindPanels() {
     const panels = [
-        ['btn-guide', 'guide-panel'], ['btn-settings', 'settings-panel'], ['btn-shapes', 'shape-panel']
+        ['btn-guide', 'guide-panel'], ['btn-settings', 'settings-panel'],
+        ['btn-about', 'about-panel'], ['btn-shapes', 'shape-panel']
     ];
     for (const [buttonId, panelId] of panels) {
         const button = document.getElementById(buttonId);
@@ -389,17 +404,31 @@ function bindPanels() {
             invalidateControlGeometry();
         });
     }
+    function closeOpenPanel() {
+        const current = panels.find(([, id]) => !document.getElementById(id).hidden);
+        if (!current) return;
+        const button = document.getElementById(current[0]);
+        button.click();
+        button.focus();
+    }
+    for (const close of document.querySelectorAll('[data-close-panel]')) {
+        close.addEventListener('click', closeOpenPanel);
+    }
+    window.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeOpenPanel();
+    });
+
     const fullscreen = document.getElementById('btn-fullscreen');
     fullscreen.addEventListener('click', async () => {
         try {
             if (document.fullscreenElement) await document.exitFullscreen();
             else await document.getElementById('app-container').requestFullscreen();
         } catch {
-            showToast('Use a mouse click, touch or keyboard to enter fullscreen.', 'info');
+            showToast('toast.fullscreen');
         }
     });
     document.addEventListener('fullscreenchange', () => {
-        fullscreen.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
+        renderFullscreenLabel();
         resizeCanvases();
     });
 }
@@ -420,9 +449,8 @@ function bindDrawingTools() {
         pen.setAttribute('aria-pressed', String(!pointerEraser && tool === 'pen'));
         eraser.setAttribute('aria-pressed', String(pointerEraser));
         shapes.classList.toggle('active', tool !== 'pen');
-        const selected = choices.find(button => button.dataset.tool === tool);
-        shapes.querySelector('span').textContent = selected ? selected.title : 'Shapes';
-        for (const button of choices) button.setAttribute('aria-pressed', String(button === selected));
+        renderToolLabel();
+        for (const button of choices) button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
         if (!panel.hidden) {
             const focusWasInPanel = panel.contains(document.activeElement);
             panel.hidden = true;
@@ -479,12 +507,50 @@ function bindPointerDrawing() {
     }
 }
 
-function setCameraStatus(label, active = false, button = 'Initialize Camera Feed') {
+function renderLanguage() {
+    localization.apply();
+    document.getElementById('language-select').value = localization.language;
+    renderCameraLabel();
+    renderToolLabel();
+    renderFullscreenLabel();
+    fpsValEl.textContent = measure(lastFps, 'fps', 1);
+    gestureTextEl.textContent = t('gesture.' + state.currentGesture);
+    brushSizeValEl.textContent = measure(state.brushSize, 'px');
+    document.getElementById('eraser-size-val').textContent = measure(state.eraserSize, 'px');
+    document.getElementById('dwell-duration').textContent = measure(state.dwellMs, 'ms');
+    for (const [label, text] of toastMessages) label.textContent = display(text);
+    invalidateControlGeometry();
+    updateDiagnostics();
+}
+
+function renderToolLabel() {
+    const button = document.getElementById('btn-shapes');
+    const key = state.drawingTool === 'pen' ? 'tool.shapes' : 'tool.' + state.drawingTool;
+    button.querySelector('span').textContent = t(key);
+    button.title = t(key);
+}
+
+function renderFullscreenLabel() {
+    const button = document.getElementById('btn-fullscreen');
+    const active = Boolean(document.fullscreenElement);
+    const label = t(active ? 'ui.exitFullscreen' : 'ui.fullscreen');
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.querySelector('span').textContent = label;
+}
+
+function renderCameraLabel() {
+    cameraStatusEl.querySelector('.badge-text').textContent = t(diagnostics.camera);
+    startCameraBtnEl.querySelector('span').textContent = t(cameraAction);
+}
+
+function setCameraStatus(label, active = false, button = 'camera.start') {
     invalidateControlGeometry();
     diagnostics.camera = label;
+    cameraAction = button;
     cameraStatusEl.className = active ? 'badge badge-success' : 'badge badge-error';
-    cameraStatusEl.querySelector('.badge-text').textContent = label;
-    startCameraBtnEl.querySelector('span').textContent = button;
+    renderCameraLabel();
     startCameraBtnEl.classList.toggle('camera-running', active);
     document.getElementById('canvas-wrapper').classList.toggle('streaming', active);
     updateDiagnostics();
@@ -496,47 +562,60 @@ function updateDiagnostics() {
     const track = session?.stream?.getVideoTracks()[0];
     const profile = session?.profile ?? performanceModes[state.performanceMode];
     const metrics = session?.measurements.summary;
-    const point = diagnostics.index;
+    const observed = session?.measurements.sourceEstimated ? ' (' + t('debug.observed') + ')' : '';
+    const coordinate = point => point ? '⁦' + number(point.x, 1) + ', ' + number(point.y, 1) + '⁩' : '—';
+    const reading = (key, unit) => metrics?.[key] == null ? '—' : measure(Number(metrics[key]), unit, 1);
+    const elapsed = (value, limit) => number(Math.round(value)) + ' / ' + measure(limit, 'ms');
+    const lines = [];
+    const add = (key, value) => lines.push(t('debug.' + key) + ' · ' + value);
+
+    add('camera', t(diagnostics.camera));
+    add('model', t('model.' + diagnostics.model));
+    add('track', track ? t('track.' + track.readyState) + ' / ' + t(track.muted ? 'track.muted' : 'track.unmuted')
+        : t('track.' + diagnostics.track));
+    add('mode', t(profile.label));
+    add('complexity', number(profile.modelComplexity));
+    add('resolution', videoEl.srcObject && videoEl.videoWidth
+        ? '⁦' + number(videoEl.videoWidth) + ' × ' + number(videoEl.videoHeight) + '⁩' : '—');
+    add('cameraFps', reading('camera', 'fps') + observed);
+    add('aiFps', reading('ai', 'fps'));
+    add('renderFps', reading('render', 'fps'));
+    add('inference', reading('inference', 'ms'));
+    add('processing', reading('processing', 'ms'));
+    add('skipped', number(session?.measurements.skipped ?? 0) + observed);
+    add('hands', number(diagnostics.hands));
+    add('raw', t('gesture.' + diagnostics.rawGesture));
+    add('active', t('gesture.' + state.currentGesture));
+    add('indexCanvas', coordinate(diagnostics.index));
+    add('indexViewport', coordinate(diagnostics.indexScreen));
+    add('hover', diagnostics.hover ? t('color.' + diagnostics.hover) : t('debug.none'));
+    add('dwell', t('dwell.' + diagnostics.dwellStatus));
+    add('dwellElapsed', elapsed(diagnostics.dwellElapsed, state.dwellMs));
+    add('dwellReset', display(diagnostics.dwellReset));
+    add('gestureReason', display(diagnostics.gestureReason));
+    const clearStatus = state.palmCleared ? 'complete' : state.palmSince === null ? 'idle' : 'holding';
+    add('clear', t('clear.' + clearStatus) + ' | ' + elapsed(diagnostics.clearElapsed, tracking.clearHoldMs));
+    add('clearReset', display(diagnostics.clearReset));
+    add('frameErrors', number(diagnostics.errors));
+    add('last', display(diagnostics.lastError));
+
     const hand = diagnostics.hand;
-    const screen = diagnostics.indexScreen;
-    const lines = [
-        'Camera: ' + diagnostics.camera,
-        'MediaPipe: ' + diagnostics.model,
-        'Track: ' + (track ? track.readyState + (track.muted ? ' / muted' : ' / unmuted') : diagnostics.track),
-        'Mode: ' + profile.label + ' | Model complexity: ' + profile.modelComplexity,
-        'Actual resolution: ' + (videoEl.srcObject && videoEl.videoWidth ? videoEl.videoWidth + ' × ' + videoEl.videoHeight : '-'),
-        'Camera FPS: ' + (metrics?.camera ?? '-') + (session?.measurements.sourceEstimated ? ' (observed)' : ''),
-        'AI Processing FPS: ' + (metrics?.ai ?? '-'),
-        'Rendering FPS: ' + (metrics?.render ?? '-'),
-        'Average Inference Time (ms): ' + (metrics?.inference ?? '-'),
-        'Average Frame Processing Time (ms): ' + (metrics?.processing ?? '-'),
-        'Skipped frames: ' + (session?.measurements.skipped ?? 0) + (session?.measurements.sourceEstimated ? ' (observed)' : ''),
-        'Hands: ' + diagnostics.hands,
-        'Raw gesture: ' + diagnostics.rawGesture + ' | Active: ' + state.currentGesture,
-        'Index (canvas px): ' + (point ? point.x + ', ' + point.y : '-'),
-        'Index (viewport px): ' + (screen ? screen.x.toFixed(1) + ', ' + screen.y.toFixed(1) : '-'),
-        'Hover: ' + (diagnostics.hover ?? 'None') + ' | Dwell: ' + diagnostics.dwellStatus,
-        'Dwell elapsed: ' + Math.round(diagnostics.dwellElapsed) + ' / ' + state.dwellMs + ' ms',
-        'Last dwell reset: ' + diagnostics.dwellReset,
-        'Gesture reason: ' + diagnostics.gestureReason,
-        'Clear: ' + (state.palmCleared ? 'Completed' : state.palmSince === null ? 'Idle' : 'Holding')
-            + ' | ' + Math.round(diagnostics.clearElapsed) + ' / ' + tracking.clearHoldMs + ' ms',
-        'Last clear reset: ' + diagnostics.clearReset,
-        'Frame errors: ' + diagnostics.errors + ' | Last: ' + diagnostics.lastError
-    ];
     if (hand) {
+        const angle = value => number(value) + t('unit.degree');
+        const ratio = value => number(value, 2);
         const thumb = hand.fingers.thumb;
-        lines.push('Thumb: ' + thumb.status + ' | MCP ' + thumb.angle.toFixed(0) + '°'
-            + ' | IP ' + thumb.distalAngle.toFixed(0) + '°');
-        lines.push('Thumb / palm: side ' + thumb.side.toFixed(2) + ' | outward '
-            + thumb.outward.toFixed(2) + ' | index-base distance ' + thumb.spread.toFixed(2));
-        lines.push('Palm: ' + hand.palm.toFixed(1) + ' px | Pinch: ' + hand.pinchPx.toFixed(1)
-            + ' px / ' + hand.pinch.toFixed(2) + ' palms');
-        for (const [name, values] of Object.entries(hand.fingers)) {
-            lines.push(name + ': ' + (values.open ? 'up' : values.closed ? 'down' : 'uncertain')
-                + ' | ' + values.angle.toFixed(0) + '° / ' + values.distalAngle.toFixed(0) + '°'
-                + ' | reach ' + values.reach.toFixed(2) + ' | wrist ' + values.wrist.toFixed(2)
-                + (values.spread === null ? '' : ' | spread ' + values.spread.toFixed(2)));
+        add('thumb', t('thumb.' + thumb.status) + ' | ' + t('debug.mcp') + ' ' + angle(thumb.angle)
+            + ' | ' + t('debug.ip') + ' ' + angle(thumb.distalAngle));
+        add('thumbGeometry', t('debug.side') + ' ' + ratio(thumb.side) + ' | ' + t('debug.outward') + ' '
+            + ratio(thumb.outward) + ' | ' + t('debug.indexDistance') + ' ' + ratio(thumb.spread));
+        add('palm', measure(hand.palm, 'px', 1));
+        add('pinch', measure(hand.pinchPx, 'px', 1) + ' / ' + ratio(hand.pinch) + ' ' + t('debug.palms'));
+        for (const [name, finger] of Object.entries(hand.fingers)) {
+            const pose = finger.open ? 'up' : finger.closed ? 'down' : 'uncertain';
+            lines.push(t('finger.' + name) + ' · ' + t('finger.' + pose)
+                + ' | ' + angle(finger.angle) + ' / ' + angle(finger.distalAngle)
+                + ' | ' + t('debug.reach') + ' ' + ratio(finger.reach)
+                + ' | ' + t('debug.wrist') + ' ' + ratio(finger.wrist));
         }
     }
     debugValues.textContent = lines.join('\n');
@@ -571,7 +650,8 @@ function sampleMeasurements(session) {
     blend('render', stats.renders / seconds);
     if (stats.inferenceSamples) blend('inference', stats.inferenceMs / stats.inferenceSamples);
     if (stats.completed) blend('processing', stats.processingMs / stats.completed);
-    fpsValEl.innerHTML = stats.summary.ai + ' <small>FPS</small>';
+    lastFps = Number(stats.summary.ai);
+    fpsValEl.textContent = measure(lastFps, 'fps', 1);
     Object.assign(stats, {
         since: now, cameraFrames: 0, results: 0, renders: 0, inferenceMs: 0,
         inferenceSamples: 0, processingMs: 0, completed: 0
@@ -592,15 +672,16 @@ async function changePerformanceMode(mode) {
     const cleanup = cameraSession ? releaseCamera(cameraSession) : Promise.resolve();
     const change = {};
     modeChange = change;
-    setCameraStatus('Switching performance mode', false, 'Cancel Camera Start');
+    setCameraStatus('camera.switching', false, 'camera.cancel');
     try {
-        await withTimeout(cleanup, tracking.frameTimeoutMs, 'Previous MediaPipe session is still closing.');
+        await withTimeout(cleanup, tracking.frameTimeoutMs, 'error.modelClosing');
     } catch (error) {
         if (modeChange !== change) return;
         stopCamera();
-        diagnostics.lastError = error.message;
-        setCameraStatus('Camera Error', false, 'Retry Camera');
-        showToast(error.message, 'error');
+        const detail = cameraErrorMessage(error, 'error.modelClosing');
+        diagnostics.lastError = detail;
+        setCameraStatus('camera.error', false, 'camera.retry');
+        showToast(detail, 'error');
         return;
     }
     if (modeChange !== change) return;
@@ -609,12 +690,12 @@ async function changePerformanceMode(mode) {
     initializeWebcam();
 }
 
-function withTimeout(promise, milliseconds, message) {
+function withTimeout(promise, milliseconds, messageKey) {
     let timer;
     return Promise.race([
         promise,
         new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error(message)), milliseconds);
+            timer = setTimeout(() => reject(new CameraUiError(messageKey)), milliseconds);
         })
     ]).finally(() => clearTimeout(timer));
 }
@@ -635,17 +716,17 @@ async function initializeWebcam() {
         lastResultAt: performance.now(), mutedAt: null, errors: 0, callbackError: null
     };
     cameraSession = session;
-    diagnostics.track = 'Opening';
-    diagnostics.model = 'Loading';
-    setCameraStatus('Starting camera', false, 'Cancel Camera Start');
+    diagnostics.track = 'opening';
+    diagnostics.model = 'loading';
+    setCameraStatus('camera.starting', false, 'camera.cancel');
 
     try {
         if (typeof window.Hands !== 'function') {
-            throw new Error('MediaPipe could not load. Check your internet connection and reload.');
+            throw new CameraUiError('error.modelMissing');
         }
         if (!navigator.mediaDevices?.getUserMedia) {
-            diagnostics.model = 'Not loaded';
-            throw new Error('Camera access requires localhost or HTTPS and a compatible browser.');
+            diagnostics.model = 'notLoaded';
+            throw new CameraUiError('error.secureContext');
         }
         session.detector = new window.Hands({ locateFile: file => tracking.assets + file });
         session.detector.setOptions({
@@ -669,11 +750,11 @@ async function initializeWebcam() {
             }
         });
         session.pending = session.detector.initialize();
-        await withTimeout(session.pending, tracking.modelTimeoutMs, 'MediaPipe model loading timed out.');
+        await withTimeout(session.pending, tracking.modelTimeoutMs, 'error.modelTimeout');
         session.pending = null;
         if (cameraSession !== session) return;
-        diagnostics.model = 'Ready';
-        setCameraStatus('Waiting for camera access', false, 'Cancel Camera Start');
+        diagnostics.model = 'ready';
+        setCameraStatus('camera.waiting', false, 'camera.cancel');
 
         const stream = await navigator.mediaDevices.getUserMedia({
             audio: false,
@@ -690,11 +771,11 @@ async function initializeWebcam() {
         }
         session.stream = stream;
         const track = stream.getVideoTracks()[0];
-        if (!track || track.readyState !== 'live') throw new Error('No live camera video track.');
+        if (!track || track.readyState !== 'live') throw new CameraUiError('error.trackUnavailable');
         const options = { signal: session.events.signal };
-        track.addEventListener('ended', () => recoverCamera(session, 'Camera video track ended.'), options);
-        stream.addEventListener('inactive', () => recoverCamera(session, 'Camera stream became inactive.'), options);
-        videoEl.addEventListener('error', () => recoverCamera(session, 'The browser could not play the camera video.'), options);
+        track.addEventListener('ended', () => recoverCamera(session, message('error.trackEnded')), options);
+        stream.addEventListener('inactive', () => recoverCamera(session, message('error.trackInactive')), options);
+        videoEl.addEventListener('error', () => recoverCamera(session, message('error.trackPlay')), options);
         track.addEventListener('mute', () => {
             session.mutedAt = performance.now();
             resetHandTracking();
@@ -706,9 +787,9 @@ async function initializeWebcam() {
             updateDiagnostics();
         }, options);
         videoEl.srcObject = stream;
-        await withTimeout(videoEl.play(), tracking.frameTimeoutMs, 'The camera did not start playing.');
+        await withTimeout(videoEl.play(), tracking.frameTimeoutMs, 'error.videoTimeout');
         if (cameraSession !== session) return;
-        diagnostics.track = 'Live';
+        diagnostics.track = 'live';
         session.lastResultAt = performance.now();
         session.mutedAt = track.muted ? session.lastResultAt : null;
         const videoCount = videoEl.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
@@ -718,28 +799,28 @@ async function initializeWebcam() {
         measurementTimer = setInterval(() => {
             if (!document.hidden && cameraSession === session) sampleMeasurements(session);
         }, tracking.metricsInterval);
-        setCameraStatus('Camera Streaming', true, 'Stop Camera');
+        setCameraStatus('camera.streaming', true, 'camera.stop');
         session.watchdog = setInterval(() => {
             if (document.hidden) return;
             const now = performance.now();
             if (session.mutedAt !== null && now - session.mutedAt > tracking.frameTimeoutMs) {
-                recoverCamera(session, 'Camera video track stayed muted.');
+                recoverCamera(session, message('error.trackMuted'));
             } else if (now - session.lastResultAt > tracking.frameTimeoutMs) {
-                recoverCamera(session, 'Camera or hand tracking stopped producing frames.');
+                recoverCamera(session, message('error.noFrames'));
             }
         }, 1000);
         scheduleFrame(session);
     } catch (error) {
         if (cameraSession !== session) return;
-        if (diagnostics.model === 'Loading') {
-            diagnostics.model = 'Failed';
-            failCamera(session, 'MediaPipe could not initialize. ' + error.message);
+        if (diagnostics.model === 'loading') {
+            diagnostics.model = 'failed';
+            failCamera(session, message('error.modelInit', { detail: cameraErrorMessage(error, 'error.modelInitUnknown') }));
         } else if (error.name === 'NotReadableError' || error.name === 'AbortError') {
-            recoverCamera(session, 'The camera is temporarily unavailable. ' + error.message);
+            recoverCamera(session, message('error.cameraBusy'));
         } else {
-            failCamera(session, error.name === 'NotAllowedError'
-                ? 'Camera access was denied. Allow camera access in your browser and try again.'
-                : 'Camera could not start. ' + error.message);
+            const errorKey = { NotAllowedError: 'error.denied', NotFoundError: 'error.cameraNotFound',
+                OverconstrainedError: 'error.cameraConstraints' }[error.name] ?? 'error.cameraStart';
+            failCamera(session, cameraErrorMessage(error, errorKey));
         }
     }
 }
@@ -775,7 +856,7 @@ async function processFrame(session, now, mediaTime, presentedFrames) {
         session.inferenceStarted = performance.now();
         try {
             session.pending = session.detector.send({ image: videoEl });
-            await withTimeout(session.pending, tracking.frameTimeoutMs, 'MediaPipe frame processing timed out.');
+            await withTimeout(session.pending, tracking.frameTimeoutMs, 'error.frameTimeout');
             session.pending = null;
             if (cameraSession !== session) return;
             if (session.callbackError) throw session.callbackError;
@@ -785,16 +866,17 @@ async function processFrame(session, now, mediaTime, presentedFrames) {
         } catch (error) {
             if (cameraSession !== session) return;
             diagnostics.errors++;
-            diagnostics.lastError = error.message;
+            const detail = cameraErrorMessage(error, 'error.frame');
+            diagnostics.lastError = detail;
             resetHandTracking();
             // A timed-out send may still be running. Retire this detector instead of sending again.
-            if (session.pending && error.message === 'MediaPipe frame processing timed out.') {
-                recoverCamera(session, error.message);
+            if (session.pending && error instanceof CameraUiError && error.message === 'error.frameTimeout') {
+                recoverCamera(session, detail);
                 return;
             }
             session.pending = null;
             if (++session.errors >= tracking.maxFrameErrors) {
-                recoverCamera(session, 'MediaPipe could not process camera frames. ' + error.message);
+                recoverCamera(session, detail);
                 return;
             }
         }
@@ -824,8 +906,9 @@ function releaseCamera(session) {
     resetHandTracking();
     videoMapping = null;
     invalidateControlGeometry();
-    fpsValEl.innerHTML = '00.0 <small>FPS</small>';
-    diagnostics.track = session.stream ? 'Ended' : 'None';
+    lastFps = 0;
+    fpsValEl.textContent = measure(lastFps, 'fps', 1);
+    diagnostics.track = session.stream ? 'ended' : 'none';
     return cleanup;
 }
 
@@ -835,31 +918,31 @@ function stopCamera() {
     clearTimeout(restartTimer);
     restartTimer = null;
     if (cameraSession) releaseCamera(cameraSession);
-    diagnostics.model = 'Not loaded';
-    setCameraStatus('Webcam Inactive');
+    diagnostics.model = 'notLoaded';
+    setCameraStatus('camera.inactive');
 }
 
-function failCamera(session, message) {
-    diagnostics.lastError = message;
+function failCamera(session, detail) {
+    diagnostics.lastError = detail;
     cameraWanted = false;
     releaseCamera(session);
-    if (diagnostics.model !== 'Failed') diagnostics.model = 'Stopped';
-    setCameraStatus('Camera Error', false, 'Retry Camera');
-    showToast(message, 'error');
+    if (diagnostics.model !== 'failed') diagnostics.model = 'stopped';
+    setCameraStatus('camera.error', false, 'camera.retry');
+    showToast(detail, 'error');
 }
 
-function recoverCamera(session, message) {
+function recoverCamera(session, detail) {
     if (cameraSession !== session) return;
     if (restarts >= tracking.maxRestarts) {
-        failCamera(session, message + ' Use Retry Camera to try again.');
+        failCamera(session, message('error.retry', { detail }));
         return;
     }
-    diagnostics.lastError = message;
+    diagnostics.lastError = detail;
     restarts++;
     releaseCamera(session);
-    diagnostics.model = 'Restarting';
-    setCameraStatus('Reconnecting camera', false, 'Cancel Camera Restart');
-    showToast(message + ' Reconnecting…', 'info');
+    diagnostics.model = 'restarting';
+    setCameraStatus('camera.reconnecting', false, 'camera.cancelRestart');
+    showToast(message('error.reconnect', { detail }));
     restartTimer = setTimeout(() => {
         restartTimer = null;
         initializeWebcam();
@@ -873,7 +956,7 @@ function resetClearHold(reason) {
     if (!clearWarning.hidden) clearWarning.hidden = true;
 }
 
-function resetHandTracking(reason = 'Tracking reset') {
+function resetHandTracking(reason = message('reason.reset')) {
     if (!state.manualDrawing) {
         cancelShape();
         commitCurrentStroke();
@@ -920,11 +1003,11 @@ function onHandTrackingResults(results, now = performance.now()) {
     const landmarks = results.multiHandLandmarks?.[0];
     const mapping = landmarks?.length === 21 ? getVideoMapping() : null;
     if (!mapping) {
-        resetHandTracking(landmarks ? 'Video mapping unavailable' : 'Hand lost');
+        resetHandTracking(message(landmarks ? 'reason.mapping' : 'reason.lost'));
         return;
     }
     if (lastGestureAt !== null && now - lastGestureAt > tracking.maxGestureGapMs) {
-        resetHandTracking('Frame gap');
+        resetHandTracking(message('reason.gap'));
     }
     lastGestureAt = now;
     const hand = detectFingerStates(landmarks, mapping.sourceWidth, mapping.sourceHeight);
@@ -942,9 +1025,8 @@ function onHandTrackingResults(results, now = performance.now()) {
     const thumbStatus = hand.fingers.thumb.status;
     const fourOpen = hand.fingers.index.open && hand.fingers.middle.open
         && hand.fingers.ring.open && hand.fingers.pinky.open;
-    diagnostics.gestureReason = fourOpen ? 'Four fingers up; thumb ' + thumbStatus
-        : raw === 'SELECT' ? 'Index up; other fingers tucked'
-        : raw === 'DRAW' ? 'Thumb/index pinch' : 'No recognized pose';
+    diagnostics.gestureReason = fourOpen ? message('reason.four', { thumb: message('thumb.' + thumbStatus) })
+        : message(raw === 'SELECT' ? 'reason.index' : raw === 'DRAW' ? 'reason.pinch' : 'reason.unknown');
     const palm = raw === 'ERASE' || raw === 'CLEAR' ? getAbsoluteCoords(landmarks[9], mapping) : null;
     let mode = raw;
     let tip = index;
@@ -954,11 +1036,13 @@ function onHandTrackingResults(results, now = performance.now()) {
     else if (selectGrace) mode = 'SELECT';
     else {
         lastConfirmedSelectAt = null;
-        cancelDwell(state.manualDrawing ? 'Manual drawing' : 'Gesture changed to ' + raw);
+        cancelDwell(state.manualDrawing ? message('reason.manual')
+            : message('reason.changed', { gesture: message('gesture.' + raw) }));
     }
     if (raw !== 'ERASE') state.eraseSince = null;
     if (raw !== 'CLEAR') {
-        resetClearHold(fourOpen ? 'Thumb ' + thumbStatus : 'Open palm released (' + raw + ')');
+        resetClearHold(fourOpen ? message('reason.thumb', { thumb: message('thumb.' + thumbStatus) })
+            : message('reason.released', { gesture: message('gesture.' + raw) }));
         // A brief ambiguous thumb cancels a pending hold but cannot re-arm a completed clear.
         if (!fourOpen || thumbStatus === 'FOLDED') state.palmCleared = false;
     }
@@ -973,7 +1057,7 @@ function onHandTrackingResults(results, now = performance.now()) {
         if (state.eraseSince === null || now - state.eraseSince < tracking.eraseHoldMs) mode = 'IDLE';
     } else if (raw === 'CLEAR') {
         if (state.manualDrawing || pointOverControls(index) || pointOverControls(palm)) {
-            resetClearHold(state.manualDrawing ? 'Manual drawing' : 'Over controls');
+            resetClearHold(message(state.manualDrawing ? 'reason.manual' : 'reason.controls'));
         } else if (!state.palmCleared) {
             state.palmSince ??= now;
             diagnostics.clearElapsed = Math.min(tracking.clearHoldMs, now - state.palmSince);
@@ -1336,7 +1420,7 @@ function cancelDwell(reason, hidePointer = true) {
     dwell = null;
     diagnostics.hover = null;
     diagnostics.dwellElapsed = 0;
-    diagnostics.dwellStatus = 'Idle';
+    diagnostics.dwellStatus = 'idle';
     if (hidePointer && !selectCursor.hidden) selectCursor.hidden = true;
 }
 
@@ -1365,7 +1449,7 @@ function updateDwell({ x, y }, now, confirmed) {
     const retained = dwell && targets.find(item => item.target === dwell.target);
     const hit = direct ?? (retained && inside(retained, retained.margin) ? retained : null);
     if (hit?.target !== dwell?.target) {
-        cancelDwell(hit ? 'Moved to another color' : 'Left color', false);
+        cancelDwell(message(hit ? 'reason.movedColor' : 'reason.leftColor'), false);
         if (hit && confirmed) {
             dwell = { target: hit.target, elapsed: 0, lastAt: now, confirmed: true, triggered: false };
             dwell.target.classList.add('dwell-hover');
@@ -1381,11 +1465,11 @@ function updateDwell({ x, y }, now, confirmed) {
     dwell.confirmed = confirmed;
     const progress = Math.min(1, dwell.elapsed / state.dwellMs);
     diagnostics.dwellElapsed = Math.min(dwell.elapsed, state.dwellMs);
-    diagnostics.dwellStatus = dwell.triggered ? 'Selected' : confirmed ? 'Holding' : 'Paused: uncertain SELECT';
+    diagnostics.dwellStatus = dwell.triggered ? 'selected' : confirmed ? 'holding' : 'paused';
     if (!dwell.triggered) dwell.target.style.setProperty('--dwell-progress', progress + 'turn');
     if (confirmed && progress === 1 && !dwell.triggered) {
         dwell.triggered = true;
-        diagnostics.dwellStatus = 'Selected';
+        diagnostics.dwellStatus = 'selected';
         dwell.target.click();
     }
 }
@@ -1479,14 +1563,14 @@ function handleUndo() {
     commitCurrentStroke();
     const action = state.undoStack.pop();
     if (!action) {
-        showToast('Nothing to undo', 'info');
+        showToast('toast.undoEmpty', 'info');
         return;
     }
     if (action.before) state.operations = action.before.slice();
     else state.operations.pop();
     state.redoStack.push(action);
     redrawWorkspace();
-    showToast(action.before ? 'Canvas restored' : action.shape ? 'Shape undone' : 'Stroke undone', 'info');
+    showToast(action.before ? 'toast.restored' : action.shape ? 'toast.shapeUndone' : 'toast.strokeUndone', 'info');
 }
 
 function handleRedo() {
@@ -1494,14 +1578,14 @@ function handleRedo() {
     commitCurrentStroke();
     const action = state.redoStack.pop();
     if (!action) {
-        showToast('Nothing to redo', 'info');
+        showToast('toast.redoEmpty', 'info');
         return;
     }
     if (action.before) state.operations = [];
     else state.operations.push(action);
     state.undoStack.push(action);
     redrawWorkspace();
-    showToast(action.before ? 'Canvas cleared again' : action.shape ? 'Shape redone' : 'Stroke redone', 'info');
+    showToast(action.before ? 'toast.clearedAgain' : action.shape ? 'toast.shapeRedone' : 'toast.strokeRedone', 'info');
 }
 
 function handleClear() {
@@ -1512,19 +1596,19 @@ function handleClear() {
     state.operations = [];
     state.redoStack.length = 0;
     redrawWorkspace();
-    showToast('Canvas cleared. Undo to restore it.', 'info');
+    showToast('toast.cleared', 'info');
 }
 
 function handleExport() {
     if (!state.operations.length && !state.currentStroke) {
-        showToast('Canvas is empty. Draw something first!', 'error');
+        showToast('toast.empty', 'error');
         return;
     }
     const link = document.createElement('a');
     link.download = 'aurora_air_canvas_' + Date.now() + '.png';
     link.href = drawingCanvas.toDataURL('image/png');
     link.click();
-    showToast('Masterpiece exported as transparent PNG!', 'success');
+    showToast('toast.saved', 'success');
 }
 
 /**
@@ -1534,7 +1618,7 @@ function updateGestureState(mode) {
     if (state.currentGesture === mode) return;
     
     state.currentGesture = mode;
-    gestureTextEl.textContent = mode;
+    gestureTextEl.textContent = t('gesture.' + mode);
     
     // Remove previous modes
     gestureBadgeEl.className = 'mode-badge';
@@ -1587,7 +1671,7 @@ function lerp(start, end, amt) {
 /**
  * Toast notifications floating layer
  */
-function showToast(message, type = 'info') {
+function showToast(text, type = 'info') {
     const container = document.getElementById('toast-container');
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
@@ -1601,7 +1685,10 @@ function showToast(message, type = 'info') {
         <span></span>
     `;
     
-    toast.querySelector('span').textContent = message;
+    const label = toast.querySelector('span');
+    const content = typeof text === 'string' ? message(text) : text;
+    toastMessages.set(label, content);
+    label.textContent = display(content);
     container.appendChild(toast);
     renderIcons();
     
@@ -1609,6 +1696,7 @@ function showToast(message, type = 'info') {
     setTimeout(() => {
         toast.style.animation = 'toast-in 0.4s reverse cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards';
         toast.addEventListener('animationend', () => {
+            toastMessages.delete(label);
             toast.remove();
         });
     }, 3200);
