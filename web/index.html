@@ -23,97 +23,108 @@
         <div id="canvas-wrapper">
             <video id="webcam" autoplay playsinline muted></video>
             <canvas id="drawing-canvas" aria-label="Drawing surface"></canvas>
-            <canvas id="scan-overlay" aria-hidden="true"></canvas>
+            <canvas id="shape-preview" aria-hidden="true"></canvas>
             <canvas id="hands-overlay" aria-hidden="true"></canvas>
             <button id="btn-start-camera" class="glass-button start-camera-btn" data-control-region>
                 <i data-lucide="video"></i><span>Initialize Camera Feed</span>
             </button>
         </div>
 
-        <header class="glass-panel top-bar">
-            <div class="status" aria-label="Tracking status">
-                <h1>Aurora Air Canvas</h1>
-                <span id="camera-status" class="badge badge-error"><span class="badge-text">Webcam Inactive</span></span>
-                <span id="fps-val">00.0 <small>FPS</small></span>
-                <span id="gesture-badge" class="mode-badge mode-idle">
-                    <span class="gesture-icon" aria-hidden="true"><i data-lucide="hand"></i></span>
-                    <span id="gesture-text">IDLE</span>
-                </span>
-            </div>
-            <div class="top-actions" data-control-region>
-                <button id="btn-guide" class="glass-button" aria-expanded="false" aria-controls="guide-panel">Guide</button>
-                <button id="btn-settings" class="glass-button" aria-expanded="false" aria-controls="settings-panel">Settings</button>
-                <button id="btn-whiteboard" class="glass-button" aria-pressed="false" title="Toggle whiteboard">
-                    <i data-lucide="presentation" aria-hidden="true"></i><span>Whiteboard</span>
-                </button>
-                <button id="btn-fullscreen" class="glass-button" aria-pressed="false" title="Fullscreen"><i data-lucide="maximize"></i><span>Fullscreen</span></button>
-            </div>
-        </header>
-
-        <aside id="guide-panel" class="glass-panel popover" data-control-region hidden>
-            <h2>Hand gestures</h2>
-            <dl>
-                <dt>Draw</dt><dd>Pinch your thumb and index finger. Release to lift the pen.</dd>
-                <dt>Erase</dt><dd>Raise four fingers and fold your thumb. Move your palm to erase.</dd>
-                <dt>Select</dt><dd>Raise only your index finger. Hold it over a color on the right to select it.</dd>
-                <dt>Idle</dt><dd>Close your hand to stop.</dd>
-                <dt>Clear</dt><dd>Hold all five fingers open for two seconds. Undo restores the canvas.</dd>
-            </dl>
-            <p><kbd>Z</kbd> Undo · <kbd>Y</kbd> Redo · <kbd>C</kbd> Clear · <kbd>S</kbd> Save · <kbd>W</kbd> Background · <kbd>Space</kbd> Scan</p>
-        </aside>
-
-        <aside id="settings-panel" class="glass-panel popover" data-control-region hidden>
-            <h2>Settings</h2>
-            <div class="setting-row" role="group" aria-label="Performance mode">
-                <button class="glass-button" data-profile="performance" aria-pressed="true">Performance</button>
-                <button class="glass-button" data-profile="balanced" aria-pressed="false">Balanced</button>
-                <button class="glass-button" data-profile="high" aria-pressed="false">High Quality</button>
-            </div>
-            <div class="setting-row" role="group" aria-label="Color selection dwell duration">
-                <button class="glass-button" data-dwell-step="-100" aria-label="Shorter dwell">−</button>
-                <output id="dwell-duration" aria-label="Color selection dwell duration">850 ms</output>
-                <button class="glass-button" data-dwell-step="100" aria-label="Longer dwell">+</button>
-            </div>
-            <div class="setting-row">
-                <button id="btn-debug" class="glass-button" aria-expanded="false" aria-controls="tracking-debug">Debug</button>
-            </div>
-            <section id="tracking-debug" hidden>
-                <div class="finger-status-list" aria-label="Finger status">
-                    <span class="finger-item" id="finger-thumb">thumb</span>
-                    <span class="finger-item" id="finger-index">index</span>
-                    <span class="finger-item" id="finger-middle">middle</span>
-                    <span class="finger-item" id="finger-ring">ring</span>
-                    <span class="finger-item" id="finger-pinky">pinky</span>
+        <div class="top-controls">
+            <header class="glass-panel top-bar">
+                <div class="status" aria-label="Tracking status">
+                    <h1>Aurora Air Canvas</h1>
+                    <span id="camera-status" class="badge badge-error"><span class="badge-text">Webcam Inactive</span></span>
+                    <span id="fps-val">00.0 <small>FPS</small></span>
+                    <span id="gesture-badge" class="mode-badge mode-idle">
+                        <span class="gesture-icon" aria-hidden="true"><i data-lucide="hand"></i></span>
+                        <span id="gesture-text">IDLE</span>
+                    </span>
                 </div>
-                <pre id="tracking-debug-values"></pre>
-            </section>
-        </aside>
+                <div class="top-actions" data-control-region>
+                    <button id="btn-guide" class="glass-button" aria-expanded="false" aria-controls="guide-panel">Guide</button>
+                    <button id="btn-settings" class="glass-button" aria-expanded="false" aria-controls="settings-panel">Settings</button>
+                    <button id="btn-whiteboard" class="glass-button" aria-pressed="false" title="Toggle whiteboard">
+                        <i data-lucide="presentation" aria-hidden="true"></i><span>Whiteboard</span>
+                    </button>
+                    <button id="btn-fullscreen" class="glass-button" aria-pressed="false" title="Fullscreen"><i data-lucide="maximize"></i><span>Fullscreen</span></button>
+                </div>
+            </header>
 
-        <aside id="scan-panel" class="glass-panel popover" data-control-region hidden>
-            <h2>Alphabet recognition</h2>
-            <div class="recognition-box">
-                <strong id="recognized-letter" class="letter-placeholder">?</strong>
-                <span>Match <span id="recognition-confidence">00.0%</span></span>
-                <button id="btn-recognize" class="glass-button btn-accent" disabled><i data-lucide="cpu"></i>Scan Drawing</button>
+            <aside id="color-palette" class="color-palette" data-control-region aria-label="Brush colors">
+                <button class="color-bubble active" data-color="Cyan" style="--bubble-color: rgb(0, 240, 255);" aria-label="Cyan" aria-pressed="true" title="Cyan"></button>
+                <button class="color-bubble" data-color="Purple" style="--bubble-color: rgb(255, 85, 210);" aria-label="Purple" aria-pressed="false" title="Purple"></button>
+                <button class="color-bubble" data-color="Green" style="--bubble-color: rgb(125, 255, 90);" aria-label="Green" aria-pressed="false" title="Green"></button>
+                <button class="color-bubble" data-color="White" style="--bubble-color: rgb(245, 245, 255);" aria-label="White" aria-pressed="false" title="White"></button>
+                <button class="color-bubble" data-color="Red" style="--bubble-color: rgb(255, 80, 80);" aria-label="Red" aria-pressed="false" title="Red"></button>
+                <button class="color-bubble" data-color="Black" style="--bubble-color: #000000;" aria-label="Black" aria-pressed="false" title="Black"></button>
+                <button class="color-bubble" data-color="Blue" style="--bubble-color: #2563EB;" aria-label="Blue" aria-pressed="false" title="Blue"></button>
+                <button class="color-bubble" data-color="Yellow" style="--bubble-color: #FFD600;" aria-label="Yellow" aria-pressed="false" title="Yellow"></button>
+                <button class="color-bubble" data-color="Orange" style="--bubble-color: #FF8C00;" aria-label="Orange" aria-pressed="false" title="Orange"></button>
+                <button class="color-bubble" data-color="Violet" style="--bubble-color: #9333EA;" aria-label="Violet" aria-pressed="false" title="Violet"></button>
+            </aside>
+
+            <div id="clear-warning" class="glass-panel clear-warning" hidden>
+                <span>Keep your palm open to clear the canvas. Undo can restore it.</span>
+                <progress id="clear-progress" max="1" value="0" aria-label="Clear hold progress"></progress>
             </div>
-        </aside>
 
-        <div id="clear-warning" class="glass-panel clear-warning" hidden>
-            <span>Keep your palm open to clear the canvas. Undo can restore it.</span>
-            <progress id="clear-progress" max="1" value="0" aria-label="Clear hold progress"></progress>
+            <aside id="guide-panel" class="glass-panel popover" data-control-region hidden>
+                <h2>Hand gestures</h2>
+                <dl>
+                    <dt>Draw</dt><dd>Pinch your thumb and index finger to draw. For a shape, select it from Shapes, pinch and move to preview it, then release. You can also press, drag and release with a mouse or touch.</dd>
+                    <dt>Erase</dt><dd>Raise four fingers and fold your thumb. Move your palm to erase.</dd>
+                    <dt>Select</dt><dd>Raise only your index finger. Hold it over a color at the top to select it.</dd>
+                    <dt>Idle</dt><dd>Close your hand to stop.</dd>
+                    <dt>Clear</dt><dd>Hold all five fingers open for two seconds. Undo restores the canvas.</dd>
+                </dl>
+                <p><kbd>Z</kbd> Undo · <kbd>Y</kbd> Redo · <kbd>C</kbd> Clear · <kbd>S</kbd> Save · <kbd>W</kbd> Background</p>
+            </aside>
+
+            <aside id="settings-panel" class="glass-panel popover" data-control-region hidden>
+                <h2>Settings</h2>
+                <div class="setting-row" role="group" aria-label="Performance mode">
+                    <button class="glass-button" data-profile="performance" aria-pressed="true">Performance</button>
+                    <button class="glass-button" data-profile="balanced" aria-pressed="false">Balanced</button>
+                    <button class="glass-button" data-profile="high" aria-pressed="false">High Quality</button>
+                </div>
+                <div class="setting-row" role="group" aria-label="Color selection dwell duration">
+                    <button class="glass-button" data-dwell-step="-100" aria-label="Shorter dwell">−</button>
+                    <output id="dwell-duration" aria-label="Color selection dwell duration">850 ms</output>
+                    <button class="glass-button" data-dwell-step="100" aria-label="Longer dwell">+</button>
+                </div>
+                <div class="setting-row">
+                    <button id="btn-debug" class="glass-button" aria-expanded="false" aria-controls="tracking-debug">Debug</button>
+                </div>
+                <section id="tracking-debug" hidden>
+                    <div class="finger-status-list" aria-label="Finger status">
+                        <span class="finger-item" id="finger-thumb">thumb</span>
+                        <span class="finger-item" id="finger-index">index</span>
+                        <span class="finger-item" id="finger-middle">middle</span>
+                        <span class="finger-item" id="finger-ring">ring</span>
+                        <span class="finger-item" id="finger-pinky">pinky</span>
+                    </div>
+                    <pre id="tracking-debug-values"></pre>
+                </section>
+            </aside>
+
+            <div id="toast-container"></div>
         </div>
 
-        <aside id="color-palette" class="glass-panel color-palette" data-control-region aria-label="Brush colors">
-            <button class="color-bubble active" data-color="Cyan" style="--bubble-color: rgb(0, 240, 255);" aria-label="Cyan" aria-pressed="true" title="Cyan"></button>
-            <button class="color-bubble" data-color="Purple" style="--bubble-color: rgb(255, 85, 210);" aria-label="Purple" aria-pressed="false" title="Purple"></button>
-            <button class="color-bubble" data-color="Green" style="--bubble-color: rgb(125, 255, 90);" aria-label="Green" aria-pressed="false" title="Green"></button>
-            <button class="color-bubble" data-color="White" style="--bubble-color: rgb(245, 245, 255);" aria-label="White" aria-pressed="false" title="White"></button>
-            <button class="color-bubble" data-color="Red" style="--bubble-color: rgb(255, 80, 80);" aria-label="Red" aria-pressed="false" title="Red"></button>
+        <aside id="shape-panel" class="glass-panel popover" data-control-region aria-label="Geometric shapes" hidden>
+            <div class="shape-options" role="group" aria-label="Drawing shape">
+                <button class="glass-button icon-button" data-tool="line" title="Straight Line" aria-label="Straight Line" aria-pressed="false"><i data-lucide="minus"></i></button>
+                <button class="glass-button icon-button" data-tool="rectangle" title="Rectangle" aria-label="Rectangle" aria-pressed="false"><i data-lucide="rectangle-horizontal"></i></button>
+                <button class="glass-button icon-button" data-tool="square" title="Square" aria-label="Square" aria-pressed="false"><i data-lucide="square"></i></button>
+                <button class="glass-button icon-button" data-tool="circle" title="Circle" aria-label="Circle" aria-pressed="false"><i data-lucide="circle"></i></button>
+                <button class="glass-button icon-button" data-tool="triangle" title="Triangle" aria-label="Triangle" aria-pressed="false"><i data-lucide="triangle"></i></button>
+            </div>
         </aside>
 
         <footer id="drawing-toolbar" class="glass-panel drawing-toolbar" data-control-region aria-label="Drawing tools">
             <div class="tool-group" role="group" aria-label="Pointer tools and size">
-                <button id="tool-pen" class="glass-button icon-button" aria-pressed="true" aria-label="Pointer pen" title="Pointer pen"><i data-lucide="pen-tool"></i></button>
+                <button id="tool-pen" class="glass-button icon-button" aria-pressed="true" aria-label="Freehand Pen" title="Freehand Pen"><i data-lucide="pen-tool"></i></button>
+                <button id="btn-shapes" class="glass-button" title="Shapes" aria-expanded="false" aria-controls="shape-panel"><i data-lucide="shapes"></i><span>Shapes</span></button>
                 <button id="tool-eraser" class="glass-button icon-button" aria-pressed="false" aria-label="Pointer eraser" title="Pointer eraser"><i data-lucide="eraser"></i></button>
                 <button class="glass-button step" data-size="brush" data-step="-1" aria-label="Decrease pen size">−</button>
                 <output id="brush-size-val" aria-label="Pen size" title="Pen size">8 px</output>
@@ -128,11 +139,9 @@
                 <button id="btn-clear" class="glass-button icon-button" aria-label="Clear" title="Clear"><i data-lucide="trash-2"></i></button>
                 <button id="btn-export" class="glass-button icon-button" aria-label="Save" title="Save"><i data-lucide="download"></i></button>
                 <button id="btn-landmarks" class="glass-button icon-button" aria-label="Landmarks" title="Landmarks" aria-pressed="true"><i data-lucide="scan-line"></i></button>
-                <button id="btn-scan" class="glass-button icon-button" aria-label="Scan" title="Scan" aria-expanded="false" aria-controls="scan-panel"><i data-lucide="scan-text"></i></button>
             </div>
         </footer>
         <div id="select-cursor" aria-hidden="true" hidden></div>
-        <div id="toast-container"></div>
     </main>
     <script src="app.js"></script>
 </body>

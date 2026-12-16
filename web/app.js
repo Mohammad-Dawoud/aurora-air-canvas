@@ -1,6 +1,6 @@
 /**
  * Aurora Air Canvas - Core Application Engine
- * High-performance hand tracking, gesture state machine, and glowing canvas drawing
+ * High-performance hand tracking, gesture state machine, and canvas drawing
  */
 
 // Camera and tracking settings. Keep the package and its model assets on the same release.
@@ -50,7 +50,6 @@ let cameraSession = null;
 let restartTimer = null;
 let cameraWanted = false;
 let restarts = 0;
-let scanAnimation = null;
 let modeChange = null;
 let videoMapping = null;
 let canvasRect = null;
@@ -88,39 +87,43 @@ const state = {
     dwellMs: 850,
     performanceMode: 'performance',
     
-    // Stroke tracking
-    strokes: [],
+    // Drawing history
+    operations: [],
     undoStack: [],
     redoStack: [],
     pointerEraser: false,
+    drawingTool: 'pen',
+    shapeDraft: null,
+    shapeBlocked: false,
     currentStroke: null,
     lastSmoothedPoint: null,
     
-    // Recognition state
-    isScanning: false,
-    recognizedLetter: '?',
-    recognitionConfidence: 0.0,
     showLandmarks: true,
     manualDrawing: false
 };
 
-// Neon Color Values (Matches CSS)
+// Palette colors (same values as the swatches)
 const colorMap = {
     'Cyan': 'rgb(0, 240, 255)',
     'Purple': 'rgb(255, 85, 210)',
     'Green': 'rgb(125, 255, 90)',
     'White': 'rgb(245, 245, 255)',
-    'Red': 'rgb(255, 80, 80)'
+    'Red': 'rgb(255, 80, 80)',
+    'Black': '#000000',
+    'Blue': '#2563EB',
+    'Yellow': '#FFD600',
+    'Orange': '#FF8C00',
+    'Violet': '#9333EA'
 };
 
-const glowColors = Object.fromEntries(Object.values(colorMap).map(color =>
-    [color, color.replace('rgb', 'rgba').replace(')', ', 0.18)')]));
+// All committed operations share one coordinate system and one uniform display scale.
+let artworkBounds = null;
+let drawingView = { scale: 1, x: 0, y: 0 };
 
 // UI Elements
-let videoEl, drawingCanvas, handsCanvas, scanCanvas, drawCtx, handsCtx, scanCtx;
+let videoEl, drawingCanvas, handsCanvas, previewCanvas, drawCtx, handsCtx, previewCtx;
 let debugPanel, debugValues, fingerIndicators;
 let fpsValEl, brushSizeValEl, gestureBadgeEl, gestureTextEl;
-let recognizedLetterEl, confidenceEl, scanBtnEl;
 let cameraStatusEl, startCameraBtnEl;
 let selectCursor, clearWarning, clearProgress;
 
@@ -145,8 +148,8 @@ window.addEventListener('DOMContentLoaded', () => {
     
     drawCtx = drawingCanvas.getContext('2d');
     handsCtx = handsCanvas.getContext('2d');
-    scanCanvas = document.getElementById('scan-overlay');
-    scanCtx = scanCanvas.getContext('2d');
+    previewCanvas = document.getElementById('shape-preview');
+    previewCtx = previewCanvas.getContext('2d');
     debugPanel = document.getElementById('tracking-debug');
     debugValues = document.getElementById('tracking-debug-values');
     fingerIndicators = Object.fromEntries(Object.keys(fingerJoints)
@@ -156,10 +159,6 @@ window.addEventListener('DOMContentLoaded', () => {
     brushSizeValEl = document.getElementById('brush-size-val');
     gestureBadgeEl = document.getElementById('gesture-badge');
     gestureTextEl = document.getElementById('gesture-text');
-    
-    recognizedLetterEl = document.getElementById('recognized-letter');
-    confidenceEl = document.getElementById('recognition-confidence');
-    scanBtnEl = document.getElementById('btn-recognize');
     
     cameraStatusEl = document.getElementById('camera-status');
     startCameraBtnEl = document.getElementById('btn-start-camera');
@@ -193,15 +192,23 @@ function resizeCanvases() {
     videoMapping = null;
     invalidateControlGeometry();
     const wrapper = document.getElementById('canvas-wrapper');
-    const width = wrapper.clientWidth;
-    const height = wrapper.clientHeight;
-    if (!width || !height || (width === drawingCanvas.width && height === drawingCanvas.height
-        && width === handsCanvas.width && height === handsCanvas.height
-        && width === scanCanvas.width && height === scanCanvas.height)) return;
+    const { clientWidth: width, clientHeight: height } = wrapper;
+    if (!width || !height) return;
+    if (artworkBounds && [drawingCanvas, handsCanvas, previewCanvas]
+        .every(canvas => canvas.width === width && canvas.height === height)) return;
 
+    cancelShape();
     commitCurrentStroke();
-    scaleHistory(width / drawingCanvas.width, height / drawingCanvas.height);
-    for (const canvas of [drawingCanvas, handsCanvas, scanCanvas]) {
+    artworkBounds ??= { left: 0, top: 0, right: width, bottom: height };
+    const boardWidth = artworkBounds.right - artworkBounds.left;
+    const boardHeight = artworkBounds.bottom - artworkBounds.top;
+    const scale = Math.min(width / boardWidth, height / boardHeight);
+    drawingView = {
+        scale,
+        x: (width - boardWidth * scale) / 2 - artworkBounds.left * scale,
+        y: (height - boardHeight * scale) / 2 - artworkBounds.top * scale
+    };
+    for (const canvas of [drawingCanvas, handsCanvas, previewCanvas]) {
         canvas.width = width;
         canvas.height = height;
     }
@@ -209,19 +216,12 @@ function resizeCanvases() {
     redrawWorkspace();
 }
 
-function scaleHistory(xScale, yScale) {
-    const strokes = new Set(state.strokes);
-    for (const action of [...state.undoStack, ...state.redoStack]) {
-        if (action.before) action.before.forEach(stroke => strokes.add(stroke));
-        else strokes.add(action);
-    }
-    for (const stroke of strokes) {
-        stroke.size *= Math.sqrt(xScale * yScale);
-        for (const point of stroke.points) {
-            point.x *= xScale;
-            point.y *= yScale;
-        }
-    }
+function artworkPoint({ x, y }) {
+    return { x: (x - drawingView.x) / drawingView.scale, y: (y - drawingView.y) / drawingView.scale };
+}
+
+function displayPoint({ x, y }) {
+    return { x: x * drawingView.scale + drawingView.x, y: y * drawingView.scale + drawingView.y };
 }
 
 function invalidateControlGeometry() {
@@ -275,19 +275,11 @@ function setupEventBindings() {
             state[key] = Math.max(eraser ? 12 : 3, Math.min(eraser ? 120 : 42, state[key] + Number(button.dataset.step)));
             const output = eraser ? document.getElementById('eraser-size-val') : brushSizeValEl;
             output.textContent = state[key] + ' px';
+            cancelShape();
             commitCurrentStroke();
         });
     });
-    const pointerPen = document.getElementById('tool-pen');
-    const pointerEraser = document.getElementById('tool-eraser');
-    for (const button of [pointerPen, pointerEraser]) {
-        button.addEventListener('click', () => {
-            commitCurrentStroke();
-            state.pointerEraser = button === pointerEraser;
-            pointerPen.setAttribute('aria-pressed', String(!state.pointerEraser));
-            pointerEraser.setAttribute('aria-pressed', String(state.pointerEraser));
-        });
-    }
+    bindDrawingTools();
     videoEl.addEventListener('resize', () => {
         videoMapping = null;
         resetHandTracking();
@@ -321,6 +313,7 @@ function setupEventBindings() {
     // Color bubbles click
     document.querySelectorAll('.color-bubble').forEach(bubble => {
         bubble.addEventListener('click', (e) => {
+            cancelShape();
             commitCurrentStroke();
             document.querySelectorAll('.color-bubble').forEach(b => {
                 b.classList.remove('active');
@@ -334,7 +327,7 @@ function setupEventBindings() {
             // Sync CSS active variables
             const activeColorValue = colorMap[colorName];
             document.documentElement.style.setProperty('--active-accent', activeColorValue);
-            document.documentElement.style.setProperty('--active-accent-glow', activeColorValue.replace('rgb', 'rgba').replace(')', ', 0.35)'));
+            document.documentElement.style.setProperty('--active-accent-glow', 'color-mix(in srgb, ' + activeColorValue + ' 35%, transparent)');
             
             showToast('Selected Color: ' + colorName, 'info');
         });
@@ -347,9 +340,6 @@ function setupEventBindings() {
     document.getElementById('btn-redo').addEventListener('click', handleRedo);
     document.getElementById('btn-clear').addEventListener('click', handleClear);
     document.getElementById('btn-export').addEventListener('click', handleExport);
-    
-    // Scanner
-    scanBtnEl.addEventListener('click', performAlphabetScan);
     
     // Keyboard shortcuts mapping
     window.addEventListener('keydown', (e) => {
@@ -369,9 +359,6 @@ function setupEventBindings() {
             handleExport();
         } else if (key === 'w') {
             toggleWhiteboard();
-        } else if (e.code === 'Space') {
-            e.preventDefault();
-            performAlphabetScan();
         }
     });
 
@@ -388,7 +375,7 @@ function toggleWhiteboard() {
 
 function bindPanels() {
     const panels = [
-        ['btn-guide', 'guide-panel'], ['btn-settings', 'settings-panel'], ['btn-scan', 'scan-panel']
+        ['btn-guide', 'guide-panel'], ['btn-settings', 'settings-panel'], ['btn-shapes', 'shape-panel']
     ];
     for (const [buttonId, panelId] of panels) {
         const button = document.getElementById(buttonId);
@@ -417,23 +404,56 @@ function bindPanels() {
     });
 }
 
+function bindDrawingTools() {
+    const pen = document.getElementById('tool-pen');
+    const eraser = document.getElementById('tool-eraser');
+    const shapes = document.getElementById('btn-shapes');
+    const panel = document.getElementById('shape-panel');
+    const choices = [...panel.querySelectorAll('[data-tool]')];
+
+    function selectTool(tool, pointerEraser = false) {
+        cancelShape();
+        commitCurrentStroke();
+        state.shapeBlocked = state.manualDrawing || state.pinchActive;
+        state.drawingTool = tool;
+        state.pointerEraser = pointerEraser;
+        pen.setAttribute('aria-pressed', String(!pointerEraser && tool === 'pen'));
+        eraser.setAttribute('aria-pressed', String(pointerEraser));
+        shapes.classList.toggle('active', tool !== 'pen');
+        const selected = choices.find(button => button.dataset.tool === tool);
+        shapes.querySelector('span').textContent = selected ? selected.title : 'Shapes';
+        for (const button of choices) button.setAttribute('aria-pressed', String(button === selected));
+        if (!panel.hidden) {
+            const focusWasInPanel = panel.contains(document.activeElement);
+            panel.hidden = true;
+            shapes.setAttribute('aria-expanded', 'false');
+            if (focusWasInPanel) shapes.focus();
+        }
+        invalidateControlGeometry();
+    }
+
+    pen.addEventListener('click', () => selectTool('pen'));
+    eraser.addEventListener('click', () => selectTool(state.drawingTool, true));
+    for (const button of choices) button.addEventListener('click', () => selectTool(button.dataset.tool));
+}
+
 function bindPointerDrawing() {
     let activePointer = null;
-    function pointAt(event) {
+
+    function paint(event) {
         const rect = canvasRect ??= drawingCanvas.getBoundingClientRect();
-        return {
+        const point = {
             x: (event.clientX - rect.left) * drawingCanvas.width / rect.width,
             y: (event.clientY - rect.top) * drawingCanvas.height / rect.height
         };
+        paintAt(point, state.pointerEraser);
     }
-    function paint(event) {
-        const point = pointAt(event);
-        if (canPaintAt(point, state.pointerEraser)) handleDrawOrEraseStep(point, state.pointerEraser);
-        else commitCurrentStroke();
-    }
+
     drawingCanvas.addEventListener('pointerdown', event => {
         if (activePointer !== null || event.button !== 0) return;
+        cancelShape();
         commitCurrentStroke();
+        state.shapeBlocked = false;
         activePointer = event.pointerId;
         state.manualDrawing = true;
         drawingCanvas.setPointerCapture?.(event.pointerId);
@@ -445,9 +465,16 @@ function bindPointerDrawing() {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
         drawingCanvas.addEventListener(type, event => {
             if (event.pointerId !== activePointer) return;
+            if (type === 'pointerup') {
+                if (state.shapeDraft) paint(event);
+                finishShape();
+            } else {
+                cancelShape();
+            }
             commitCurrentStroke();
             activePointer = null;
             state.manualDrawing = false;
+            state.shapeBlocked = state.pinchActive;
         });
     }
 }
@@ -701,7 +728,6 @@ async function initializeWebcam() {
                 recoverCamera(session, 'Camera or hand tracking stopped producing frames.');
             }
         }, 1000);
-        scanAnimation = requestAnimationFrame(() => workspaceAnimationLoop(session));
         scheduleFrame(session);
     } catch (error) {
         if (cameraSession !== session) return;
@@ -781,8 +807,6 @@ function releaseCamera(session) {
     session.events.abort();
     clearInterval(session.watchdog);
     clearInterval(measurementTimer);
-    if (scanAnimation !== null) cancelAnimationFrame(scanAnimation);
-    scanAnimation = null;
     if (session.frameId !== null) {
         if (typeof videoEl.cancelVideoFrameCallback === 'function') {
             videoEl.cancelVideoFrameCallback(session.frameId);
@@ -796,10 +820,10 @@ function releaseCamera(session) {
     const cleanup = Promise.resolve(session.pending).catch(() => {})
         .then(() => session.detector?.close())
         .catch(error => console.warn('Could not close MediaPipe.', error));
+    cancelShape();
     resetHandTracking();
     videoMapping = null;
     invalidateControlGeometry();
-    scanCtx.clearRect(0, 0, scanCanvas.width, scanCanvas.height);
     fpsValEl.innerHTML = '00.0 <small>FPS</small>';
     diagnostics.track = session.stream ? 'Ended' : 'None';
     return cleanup;
@@ -850,7 +874,10 @@ function resetClearHold(reason) {
 }
 
 function resetHandTracking(reason = 'Tracking reset') {
-    if (!state.manualDrawing) commitCurrentStroke();
+    if (!state.manualDrawing) {
+        cancelShape();
+        commitCurrentStroke();
+    }
     state.pinchActive = false;
     state.eraseSince = null;
     resetClearHold(reason);
@@ -961,12 +988,19 @@ function onHandTrackingResults(results, now = performance.now()) {
     }
 
     if (!state.manualDrawing) {
-        if (mode !== 'DRAW' && mode !== 'ERASE') commitCurrentStroke();
-        else {
+        if (mode === 'DRAW' || mode === 'ERASE') {
             const erasing = mode === 'ERASE';
+            if (raw !== 'DRAW') {
+                cancelShape();
+                if (!state.pinchActive) state.shapeBlocked = false;
+            }
             if (state.currentStroke && state.currentStroke.isEraser !== erasing) commitCurrentStroke();
-            if (!pointOverControls(index) && canPaintAt(tip, erasing)) handleDrawOrEraseStep(tip, erasing);
-            else commitCurrentStroke();
+            tip = paintAt(tip, erasing, index);
+        } else {
+            if (!state.pinchActive && (raw === 'IDLE' || raw === 'SELECT')) finishShape();
+            else cancelShape();
+            if (!state.pinchActive) state.shapeBlocked = false;
+            commitCurrentStroke();
         }
     }
     updateGestureState(mode);
@@ -1068,141 +1102,196 @@ function detectThumb(points, distance, angle, palm) {
     };
 }
 
-/**
- * Drawing state step handler ( lerp smoothing & drawing output )
- */
-function handleDrawOrEraseStep(rawPoint, isEraser) {
-    const colorVal = isEraser ? 'rgba(0,0,0,1)' : colorMap[state.brushColor] || colorMap.Cyan;
-    const sizeVal = isEraser ? state.eraserSize : state.brushSize;
-    
-    if (!state.currentStroke) {
-        // Begin new stroke
-        state.currentStroke = new Stroke(colorVal, sizeVal, isEraser);
-        const dot = { x: rawPoint.x + 0.01, y: rawPoint.y };
-        state.currentStroke.points.push(rawPoint, dot);
-        state.lastSmoothedPoint = rawPoint;
-        drawSegment(rawPoint, dot, colorVal, sizeVal, isEraser);
-        return;
+function paintAt(point, erasing, index = point) {
+    const shape = !erasing && state.drawingTool !== 'pen';
+    if (pointOverControls(index) || !canPaintAt(point, erasing)) {
+        cancelShape();
+        if (shape) state.shapeBlocked = true;
+        commitCurrentStroke();
+        return point;
     }
-    
-    // Smooth points using linear interpolation (lerp)
-    const prev = state.lastSmoothedPoint || rawPoint;
-    // Light filtering for small movements, with less lag on longer movements.
-    const distance = Math.hypot(rawPoint.x - prev.x, rawPoint.y - prev.y);
-    const weight = Math.min(0.80, tracking.strokeSmoothing + distance / 110);
-    const smoothed = {
-        x: Math.round(lerp(prev.x, rawPoint.x, weight)),
-        y: Math.round(lerp(prev.y, rawPoint.y, weight))
-    };
-    if (prev.x === smoothed.x && prev.y === smoothed.y) return;
-    
-    state.currentStroke.points.push(smoothed);
-    state.lastSmoothedPoint = smoothed;
-    
-    // Draw segment immediately on drawing canvas for instant feedback
-    drawSegment(prev, smoothed, colorVal, sizeVal, isEraser);
+    if (shape) {
+        if (!state.shapeBlocked) updateShape(point);
+        return point;
+    }
+    return handleDrawOrEraseStep(point, erasing);
 }
 
-/**
- * Commits completed active drawing stroke to undo stack
- */
+function handleDrawOrEraseStep(point, isEraser) {
+    let stroke = state.currentStroke;
+    if (!stroke) {
+        const color = colorMap[state.brushColor];
+        const size = (isEraser ? state.eraserSize : state.brushSize) / drawingView.scale;
+        stroke = new Stroke(color, size, isEraser);
+        const start = artworkPoint(point);
+        const dot = { x: start.x + 0.01, y: start.y };
+        stroke.points.push(start, dot);
+        state.currentStroke = stroke;
+        state.lastSmoothedPoint = point;
+        drawSegment(start, dot, stroke);
+        return point;
+    }
+
+    const previous = state.lastSmoothedPoint;
+    const distance = Math.hypot(point.x - previous.x, point.y - previous.y);
+    const weight = Math.min(0.80, tracking.strokeSmoothing + distance / 110);
+    const smoothed = {
+        x: Math.round(lerp(previous.x, point.x, weight)),
+        y: Math.round(lerp(previous.y, point.y, weight))
+    };
+    if (previous.x !== smoothed.x || previous.y !== smoothed.y) {
+        const end = artworkPoint(smoothed);
+        drawSegment(stroke.points.at(-1), end, stroke);
+        stroke.points.push(end);
+        state.lastSmoothedPoint = smoothed;
+    }
+    return smoothed;
+}
+
 function commitCurrentStroke() {
     const stroke = state.currentStroke;
-    if (stroke?.points.length > 1) {
-        state.strokes.push(stroke);
-        state.undoStack.push(stroke);
-        state.redoStack.length = 0;
-        updateScanAvailability();
-    }
+    if (stroke) recordOperation(stroke, stroke.points);
     state.currentStroke = null;
     state.lastSmoothedPoint = null;
 }
 
-function updateScanAvailability() {
-    const disabled = state.strokes.length === 0 || state.isScanning;
-    if (scanBtnEl.disabled !== disabled) scanBtnEl.disabled = disabled;
-}
-
-/**
- * Draws segment onto drawing canvas with neon glow effects
- */
-function drawSegment(a, b, color, size, isEraser) {
-    drawCtx.save();
-    
-    if (isEraser) {
-        // Destination-out cuts holes into the canvas pixels (perfect transparent erase)
-        drawCtx.globalCompositeOperation = 'destination-out';
-        drawCtx.beginPath();
-        drawCtx.moveTo(a.x, a.y);
-        drawCtx.lineTo(b.x, b.y);
-        drawCtx.lineCap = 'round';
-        drawCtx.lineJoin = 'round';
-        drawCtx.lineWidth = size;
-        drawCtx.stroke();
-    } else {
-        // Standard draw logic with glowing drop shadow
-        drawCtx.globalCompositeOperation = 'source-over';
-        
-        // Layer 1: Draw high-radius soft outer glow
-        drawCtx.beginPath();
-        drawCtx.moveTo(a.x, a.y);
-        drawCtx.lineTo(b.x, b.y);
-        drawCtx.lineCap = 'round';
-        drawCtx.lineJoin = 'round';
-        drawCtx.lineWidth = Math.max(size + 12, size * 2.5);
-        drawCtx.strokeStyle = glowColors[color];
-        drawCtx.stroke();
-        
-        // Layer 2: Draw medium neon core
-        drawCtx.beginPath();
-        drawCtx.moveTo(a.x, a.y);
-        drawCtx.lineTo(b.x, b.y);
-        drawCtx.lineCap = 'round';
-        drawCtx.lineJoin = 'round';
-        drawCtx.lineWidth = size;
-        drawCtx.strokeStyle = color;
-        drawCtx.shadowColor = color;
-        drawCtx.shadowBlur = size * 1.5;
-        drawCtx.stroke();
+function recordOperation(operation, points) {
+    state.operations.push(operation);
+    state.undoStack.push(operation);
+    state.redoStack.length = 0;
+    if (operation.isEraser) return;
+    // Include marks made in newly exposed margins when fitting the artwork on future resizes.
+    const radius = operation.size / 2;
+    for (const { x, y } of points) {
+        artworkBounds.left = Math.min(artworkBounds.left, x - radius);
+        artworkBounds.top = Math.min(artworkBounds.top, y - radius);
+        artworkBounds.right = Math.max(artworkBounds.right, x + radius);
+        artworkBounds.bottom = Math.max(artworkBounds.bottom, y + radius);
     }
-    
-    drawCtx.restore();
 }
 
-/**
- * Renders complete canvas state from stack history
- */
+function setLineStyle(context, operation) {
+    context.globalCompositeOperation = operation.isEraser ? 'destination-out' : 'source-over';
+    context.strokeStyle = operation.color;
+    context.lineWidth = operation.size;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+}
+
+function drawSegment(start, end, stroke) {
+    setLineStyle(drawCtx, stroke);
+    drawCtx.beginPath();
+    drawCtx.moveTo(start.x, start.y);
+    drawCtx.lineTo(end.x, end.y);
+    drawCtx.stroke();
+}
+
+function shapeEnd(start, end, type) {
+    if (type !== 'square' && type !== 'circle') return end;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const side = Math.max(Math.abs(dx), Math.abs(dy));
+    return { x: start.x + (dx < 0 ? -side : side), y: start.y + (dy < 0 ? -side : side) };
+}
+
+function drawShape(context, operation) {
+    const { shape, start, end } = operation;
+    const left = Math.min(start.x, end.x);
+    const top = Math.min(start.y, end.y);
+    const width = Math.abs(end.x - start.x);
+    const height = Math.abs(end.y - start.y);
+    setLineStyle(context, operation);
+    context.beginPath();
+    switch (shape) {
+        case 'line':
+            context.moveTo(start.x, start.y);
+            context.lineTo(end.x, end.y);
+            break;
+        case 'rectangle':
+        case 'square':
+            context.rect(left, top, width, height);
+            break;
+        case 'circle':
+            context.arc(left + width / 2, top + height / 2, width / 2, 0, Math.PI * 2);
+            break;
+        case 'triangle':
+            context.moveTo(left + width / 2, start.y);
+            context.lineTo(end.x, end.y);
+            context.lineTo(start.x, end.y);
+            context.closePath();
+            break;
+    }
+    context.stroke();
+}
+
+function canPreviewShape(draft) {
+    const a = displayPoint(draft.start);
+    const b = displayPoint(draft.end);
+    const dx = Math.abs(a.x - b.x);
+    const dy = Math.abs(a.y - b.y);
+    const hasSize = draft.shape === 'line' ? Math.hypot(dx, dy) >= 2 : Math.min(dx, dy) >= 2;
+    return hasSize && b.x >= 0 && b.x <= previewCanvas.width && b.y >= 0 && b.y <= previewCanvas.height
+        && !intersectsControls(a, b, draft.size * drawingView.scale / 2);
+}
+
+function updateShape(point) {
+    const end = artworkPoint(point);
+    if (!state.shapeDraft) {
+        state.shapeDraft = {
+            shape: state.drawingTool, start: end, end, color: colorMap[state.brushColor],
+            size: state.brushSize / drawingView.scale, visible: false
+        };
+        return;
+    }
+    const draft = state.shapeDraft;
+    const next = shapeEnd(draft.start, end, draft.shape);
+    if (next.x === draft.end.x && next.y === draft.end.y) return;
+    draft.end = next;
+    if (draft.visible) clearCanvas(previewCtx, previewCanvas);
+    draft.visible = canPreviewShape(draft);
+    if (draft.visible) drawShape(previewCtx, draft);
+}
+
+function finishShape() {
+    const draft = state.shapeDraft;
+    if (!draft) return;
+    state.shapeDraft = null;
+    if (!draft.visible) return;
+    clearCanvas(previewCtx, previewCanvas);
+    if (!canPreviewShape(draft)) return;
+    const { shape, start, end, color, size } = draft;
+    const operation = { shape, start, end, color, size };
+    drawShape(drawCtx, operation);
+    recordOperation(operation, [start, end]);
+}
+
+function cancelShape() {
+    const draft = state.shapeDraft;
+    if (!draft) return;
+    if (draft.visible) clearCanvas(previewCtx, previewCanvas);
+    state.shapeDraft = null;
+    state.shapeBlocked = true;
+}
+
+function clearCanvas(context, canvas) {
+    const { scale, x, y } = drawingView;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(scale, 0, 0, scale, x, y);
+}
+
 function redrawWorkspace() {
-    // Clear whole canvas pixels
-    drawCtx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
-    
-    // Draw all strokes
-    state.strokes.forEach(stroke => {
-        if (stroke.points.length < 2) return;
-        for (let i = 1; i < stroke.points.length; i++) {
-            drawSegment(stroke.points[i-1], stroke.points[i], stroke.color, stroke.size, stroke.isEraser);
-        }
-    });
-    
-    // Draw current active stroke
-    if (state.currentStroke && state.currentStroke.points.length >= 2) {
-        const stroke = state.currentStroke;
-        for (let i = 1; i < stroke.points.length; i++) {
-            drawSegment(stroke.points[i-1], stroke.points[i], stroke.color, stroke.size, stroke.isEraser);
+    clearCanvas(drawCtx, drawingCanvas);
+    clearCanvas(previewCtx, previewCanvas);
+    for (const operation of state.operations) {
+        if (operation.shape) {
+            drawShape(drawCtx, operation);
+        } else {
+            for (let i = 1; i < operation.points.length; i++) {
+                drawSegment(operation.points[i - 1], operation.points[i], operation);
+            }
         }
     }
-}
-
-let scanVisible = false;
-
-function workspaceAnimationLoop(session) {
-    if (cameraSession !== session) return;
-    if (state.isScanning || scanVisible) {
-        scanCtx.clearRect(0, 0, scanCanvas.width, scanCanvas.height);
-        if (state.isScanning) drawScanningLaser();
-        scanVisible = state.isScanning;
-    }
-    scanAnimation = requestAnimationFrame(() => workspaceAnimationLoop(session));
 }
 
 function screenPoint(point) {
@@ -1226,10 +1315,14 @@ function pointOverControls(point) {
 
 function canPaintAt(point, erasing) {
     if (point.x < 0 || point.x >= drawingCanvas.width || point.y < 0 || point.y >= drawingCanvas.height) return false;
-    const a = screenPoint(state.lastSmoothedPoint ?? point);
-    const b = screenPoint(point);
-    const radius = erasing ? state.eraserSize / 2 : Math.max(state.brushSize + 12, state.brushSize * 2.5) / 2;
-    return !controls().some(rect =>
+    const radius = (erasing ? state.eraserSize : state.brushSize) / 2;
+    return !intersectsControls(state.lastSmoothedPoint ?? point, point, radius);
+}
+
+function intersectsControls(start, end, radius) {
+    const a = screenPoint(start);
+    const b = screenPoint(end);
+    return controls().some(rect =>
         Math.min(a.x, b.x) - radius <= rect.right && Math.max(a.x, b.x) + radius >= rect.left
         && Math.min(a.y, b.y) - radius <= rect.bottom && Math.max(a.y, b.y) + radius >= rect.top);
 }
@@ -1341,20 +1434,37 @@ function renderHandOverlay(hand = lastHandOverlay) {
         handsCtx.stroke();
     }
     if (mode === 'DRAW' || mode === 'ERASE') {
+        const erasing = mode === 'ERASE';
         handsCtx.beginPath();
-        handsCtx.arc(tip.x, tip.y, mode === 'ERASE' ? state.eraserSize / 2 : 4, 0, Math.PI * 2);
-        handsCtx.strokeStyle = '#14151c';
-        handsCtx.lineWidth = 4;
-        handsCtx.stroke();
-        if (mode === 'ERASE') {
-            handsCtx.fillStyle = 'rgba(255, 116, 161, .13)';
+        // Center the diameter on the same point and radius as the erase stroke.
+        handsCtx.arc(tip.x, tip.y, erasing ? state.eraserSize / 2 : 4, 0, Math.PI * 2);
+        if (erasing) {
+            handsCtx.fillStyle = 'rgba(255, 116, 161, .08)';
             handsCtx.fill();
-            handsCtx.strokeStyle = '#ff96bd';
-            handsCtx.lineWidth = 2;
-            handsCtx.stroke();
         } else {
             handsCtx.fillStyle = colorMap[state.brushColor];
             handsCtx.fill();
+        }
+        handsCtx.strokeStyle = '#14151c';
+        handsCtx.lineWidth = 3;
+        handsCtx.stroke();
+        handsCtx.strokeStyle = erasing ? '#ffbed4' : '#fff';
+        handsCtx.lineWidth = 1;
+        if (erasing) handsCtx.setLineDash([4, 3]);
+        handsCtx.stroke();
+        if (erasing) {
+            handsCtx.setLineDash([]);
+            handsCtx.beginPath();
+            handsCtx.moveTo(tip.x - 3, tip.y);
+            handsCtx.lineTo(tip.x + 3, tip.y);
+            handsCtx.moveTo(tip.x, tip.y - 3);
+            handsCtx.lineTo(tip.x, tip.y + 3);
+            handsCtx.strokeStyle = '#14151c';
+            handsCtx.lineWidth = 3;
+            handsCtx.stroke();
+            handsCtx.strokeStyle = '#fff';
+            handsCtx.lineWidth = 1;
+            handsCtx.stroke();
         }
     }
     handsCtx.restore();
@@ -1365,48 +1475,48 @@ function renderHandOverlay(hand = lastHandOverlay) {
  * Triggered operations logic (Undo, Redo, Clear, Export)
  */
 function handleUndo() {
+    cancelShape();
     commitCurrentStroke();
     const action = state.undoStack.pop();
     if (!action) {
         showToast('Nothing to undo', 'info');
         return;
     }
-    if (action.before) state.strokes = action.before.slice();
-    else state.strokes.pop();
+    if (action.before) state.operations = action.before.slice();
+    else state.operations.pop();
     state.redoStack.push(action);
     redrawWorkspace();
-    updateScanAvailability();
-    showToast(action.before ? 'Canvas restored' : 'Stroke undone', 'info');
+    showToast(action.before ? 'Canvas restored' : action.shape ? 'Shape undone' : 'Stroke undone', 'info');
 }
 
 function handleRedo() {
+    cancelShape();
     commitCurrentStroke();
     const action = state.redoStack.pop();
     if (!action) {
         showToast('Nothing to redo', 'info');
         return;
     }
-    if (action.before) state.strokes = [];
-    else state.strokes.push(action);
+    if (action.before) state.operations = [];
+    else state.operations.push(action);
     state.undoStack.push(action);
     redrawWorkspace();
-    updateScanAvailability();
-    showToast(action.before ? 'Canvas cleared again' : 'Stroke redone', 'info');
+    showToast(action.before ? 'Canvas cleared again' : action.shape ? 'Shape redone' : 'Stroke redone', 'info');
 }
 
 function handleClear() {
+    cancelShape();
     commitCurrentStroke();
-    if (!state.strokes.length) return;
-    state.undoStack.push({ before: state.strokes });
-    state.strokes = [];
+    if (!state.operations.length) return;
+    state.undoStack.push({ before: state.operations });
+    state.operations = [];
     state.redoStack.length = 0;
     redrawWorkspace();
-    updateScanAvailability();
     showToast('Canvas cleared. Undo to restore it.', 'info');
 }
 
 function handleExport() {
-    if (!state.strokes.length && !state.currentStroke) {
+    if (!state.operations.length && !state.currentStroke) {
         showToast('Canvas is empty. Draw something first!', 'error');
         return;
     }
@@ -1415,215 +1525,6 @@ function handleExport() {
     link.href = drawingCanvas.toDataURL('image/png');
     link.click();
     showToast('Masterpiece exported as transparent PNG!', 'success');
-}
-
-/**
- * Intelligent client-side shape & gesture stroke letter classifier 
- */
-function performAlphabetScan() {
-    if (state.strokes.length === 0 || state.isScanning) return;
-    
-    state.isScanning = true;
-    scanBtnEl.disabled = true;
-    scanBtnEl.innerHTML = '<i class="pulse-dot"></i> <span>Analyzing Layout...</span>';
-    
-    showToast('Scanning active canvas strokes...', 'info');
-    
-    // Calculate custom simulated alphabet classification bounding box
-    const bounds = getDrawingBounds();
-    if (!bounds) {
-        state.isScanning = false;
-        scanBtnEl.disabled = false;
-        scanBtnEl.innerHTML = '<i data-lucide="cpu"></i> <span>Scan Drawing</span>';
-        renderIcons();
-        return;
-    }
-    
-    // Setup scan laser sweep animation variables
-    state.scanY = bounds.y1;
-    state.scanBounds = bounds;
-    
-    // After 2.0s of beautiful neon laser sweep simulation, complete prediction
-    setTimeout(() => {
-        state.isScanning = false;
-        scanBtnEl.disabled = false;
-        scanBtnEl.innerHTML = '<i data-lucide="cpu"></i> <span>Scan Drawing</span>';
-        renderIcons();
-        
-        // Analyze geometric profile of drawings to guess an extremely high-accuracy match letter!
-        const strokeProfile = analyzeStrokesProfile(bounds);
-        
-        state.recognizedLetter = strokeProfile.letter;
-        state.recognitionConfidence = strokeProfile.confidence;
-        
-        // Update UI
-        recognizedLetterEl.textContent = strokeProfile.letter;
-        recognizedLetterEl.classList.add('active');
-        confidenceEl.textContent = `${(strokeProfile.confidence * 100).toFixed(1)}%`;
-        
-        showToast(`AI Match Recognized: "${strokeProfile.letter}"`, 'success');
-    }, 2200);
-}
-
-/**
- * Calculates coordinates boundary bounding box of all strokes
- */
-function getDrawingBounds() {
-    if (state.strokes.length === 0) return null;
-    
-    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    
-    state.strokes.forEach(stroke => {
-        if (stroke.isEraser) return;
-        stroke.points.forEach(pt => {
-            if (pt.x < x1) x1 = pt.x;
-            if (pt.y < y1) y1 = pt.y;
-            if (pt.x > x2) x2 = pt.x;
-            if (pt.y > y2) y2 = pt.y;
-        });
-    });
-    
-    if (x1 === Infinity) return null;
-    
-    // Add padding
-    const pad = 25;
-    return {
-        x1: Math.max(0, x1 - pad),
-        y1: Math.max(0, y1 - pad),
-        x2: Math.min(drawingCanvas.width, x2 + pad),
-        y2: Math.min(drawingCanvas.height, y2 + pad)
-    };
-}
-
-/**
- * Renders gorgeous high-tech retro grid laser animation over scan bounds
- */
-function drawScanningLaser() {
-    const bounds = state.scanBounds;
-    if (!bounds) return;
-    
-    // Increment laser sweep
-    const speed = (bounds.y2 - bounds.y1) / 45;
-    state.scanY += speed;
-    if (state.scanY > bounds.y2) {
-        state.scanY = bounds.y1; // Loop sweep
-    }
-    
-    scanCtx.save();
-
-    // 1. Draw glowing neon scanning bounding box frame
-    scanCtx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
-    scanCtx.lineWidth = 2;
-    scanCtx.setLineDash([8, 8]);
-    scanCtx.strokeRect(bounds.x1, bounds.y1, bounds.x2 - bounds.x1, bounds.y2 - bounds.y1);
-    
-    // Corner brackets
-    scanCtx.strokeStyle = 'rgb(0, 240, 255)';
-    scanCtx.lineWidth = 4;
-    scanCtx.setLineDash([]);
-    const bracketSize = 15;
-    
-    // Top-Left corner
-    scanCtx.beginPath();
-    scanCtx.moveTo(bounds.x1 + bracketSize, bounds.y1);
-    scanCtx.lineTo(bounds.x1, bounds.y1);
-    scanCtx.lineTo(bounds.x1, bounds.y1 + bracketSize);
-    scanCtx.stroke();
-    
-    // Bottom-Right corner
-    scanCtx.beginPath();
-    scanCtx.moveTo(bounds.x2 - bracketSize, bounds.y2);
-    scanCtx.lineTo(bounds.x2, bounds.y2);
-    scanCtx.lineTo(bounds.x2, bounds.y2 - bracketSize);
-    scanCtx.stroke();
-    
-    // 2. Draw sweeping laser line
-    const grad = scanCtx.createLinearGradient(bounds.x1, state.scanY, bounds.x1, state.scanY + 12);
-    grad.addColorStop(0, 'rgba(0, 240, 255, 0.85)');
-    grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
-    
-    scanCtx.fillStyle = grad;
-    scanCtx.fillRect(bounds.x1, state.scanY, bounds.x2 - bounds.x1, 10);
-    
-    // Horizontal glowing laser line
-    scanCtx.strokeStyle = '#ffffff';
-    scanCtx.lineWidth = 2.5;
-    scanCtx.shadowColor = 'rgb(0, 240, 255)';
-    scanCtx.shadowBlur = 10;
-    scanCtx.beginPath();
-    scanCtx.moveTo(bounds.x1, state.scanY);
-    scanCtx.lineTo(bounds.x2, state.scanY);
-    scanCtx.stroke();
-
-    scanCtx.restore();
-}
-
-/**
- * Intelligent layout analyzing engine mapping drawn geometry properties to alphabet codes
- */
-function analyzeStrokesProfile(bounds) {
-    const totalPoints = state.strokes.reduce((acc, stroke) => acc + stroke.points.length, 0);
-    const strokeCount = state.strokes.filter(s => !s.isEraser).length;
-    
-    const width = bounds.x2 - bounds.x1;
-    const height = bounds.y2 - bounds.y1;
-    const aspectRatio = width / height;
-    
-    // Guess alphabet based on shape indices
-    let letter = 'A';
-    let confidence = 0.81;
-    
-    if (strokeCount === 1) {
-        // Single stroke shape
-        if (aspectRatio > 1.8) {
-            letter = 'I';
-            confidence = 0.92;
-        } else if (aspectRatio > 0.8 && aspectRatio < 1.25) {
-            // Circle/Loop or S line shape?
-            // If the start and end of the first stroke are close, it is a closed loop!
-            const firstStroke = state.strokes[0];
-            const start = firstStroke.points[0];
-            const end = firstStroke.points[firstStroke.points.length - 1];
-            const startEndDist = Math.hypot(start.x - end.x, start.y - end.y);
-            
-            if (startEndDist < 50) {
-                letter = 'O';
-                confidence = 0.89;
-            } else {
-                letter = 'S';
-                confidence = 0.84;
-            }
-        } else if (aspectRatio < 0.45) {
-            letter = 'L';
-            confidence = 0.87;
-        } else {
-            letter = 'C';
-            confidence = 0.79;
-        }
-    } else if (strokeCount === 2) {
-        // 2 separate strokes shape
-        if (aspectRatio > 1.2) {
-            letter = 'T';
-            confidence = 0.88;
-        } else {
-            letter = 'X';
-            confidence = 0.91;
-        }
-    } else if (strokeCount >= 3) {
-        // Multiple strokes
-        if (aspectRatio > 1.1) {
-            letter = 'H';
-            confidence = 0.86;
-        } else {
-            letter = 'A';
-            confidence = 0.83;
-        }
-    }
-    
-    // Add minor variance noise for realistic AI prediction confidence intervals
-    confidence = Math.min(0.99, Math.max(0.68, confidence + (Math.random() - 0.5) * 0.08));
-    
-    return { letter, confidence };
 }
 
 /**

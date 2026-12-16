@@ -20,24 +20,24 @@
 
 Aurora Air Canvas turns your webcam into a touchless drawing tablet. Using **Google MediaPipe Hands** running entirely in the browser, it tracks your hand in real time and maps gestures to drawing actions — draw in the air by pinching your thumb and index finger, erase with four fingers raised and the thumb folded, select colours with your index finger, and clear the canvas with an open palm.
 
-Built with a **glassmorphic dark-mode HUD**, neon glow strokes, and smooth anti-aliased line rendering — no native app, no backend, no dependencies to install.
+Built with a **glassmorphic dark-mode HUD**, a solid-colour pen, geometric tools, and smooth anti-aliased line rendering — no native app, no backend, no dependencies to install.
 
 ---
 
 ## ✨ Features
 
 - 🖐️ **Real-time single-hand tracking** via MediaPipe Hands (WebAssembly, runs fully in-browser)
-- ✏️ **Air drawing** with a thumb–index pinch — smooth lerp-interpolated neon strokes
-- 🎨 **5 neon brush colours** — Cyan, Purple, Green, White, Red — switchable by gesture or click
+- ✏️ **Freehand Pen** — a solid-colour stroke with rounded ends and joins
+- 📐 **Geometric shapes** — Straight Line, Rectangle, Square, Circle, and Triangle, with a live outline preview
+- 🎨 **10 brush colours** — Cyan, Purple, Green, White, Red, Black, Blue, Yellow, Orange, and Violet
 - 4️⃣ **Four-finger eraser** — extend four fingers with the thumb folded
 - 📏 **Adjustable brush and eraser sizes** — use the toolbar controls
 - 🖐️ **Open-palm clear** — hold all five fingers open for 2 seconds to clear the canvas; undo can restore it
-- ↩️ **Undo / Redo** with full stroke history stack
+- ↩️ **Undo / Redo** for strokes, shapes, erasing, and clearing
 - 💾 **Export to PNG** — downloads your artwork as a transparent PNG
-- 📷 **Camera / Whiteboard modes** — toggle between live video background and solid canvas
-- 🔬 **Alphabet scanner** — geometry-based A–Z stroke classifier with scan animation
+- 📷 **Camera / Whiteboard modes** — toggle between live video and a white background
 - 🖱️ **Mouse & touch fallback** — draw with mouse or finger on touchscreen without camera
-- ⌨️ **Keyboard shortcuts** — `Z` undo, `Y` redo, `C` clear, `S` save, `W` toggle whiteboard, `Space` scan
+- ⌨️ **Keyboard shortcuts** — `Z` undo, `Y` redo, `C` clear, `S` save, `W` toggle whiteboard
 - 📊 **Live FPS & diagnostics HUD** — engine speed, brush size, active gesture display
 
 ---
@@ -52,7 +52,19 @@ Built with a **glassmorphic dark-mode HUD**, neon glow strokes, and smooth anti-
 | ✊ Closed fist | **Idle** — stop drawing, erasing and selecting |
 | 🖐️ All five fingers extended for 2 seconds | **Clear** entire canvas (undo available) |
 
-> These gestures apply to the customised web version. Only palette colours can be selected by hovering; other toolbar controls use the mouse, touch or supported keyboard shortcuts.
+> These gestures apply to the customised web version. Palette colours support hand-controlled selection. The other toolbar controls use the mouse, touch, or supported keyboard shortcuts.
+
+---
+
+## Drawing tools
+
+Choose **Freehand Pen** for solid-colour strokes, or open **Shapes** and choose an outline tool. Set the colour and pen size before drawing.
+
+- **Hand** — pinch to set the start, move while pinching to preview the shape, then release to place it.
+- **Mouse or touchscreen** — press, drag, and release on the canvas.
+- **Colour palette** — use a raised index finger to hold over a swatch for 850 ms by default, or click or tap it. Adjust the dwell duration under **Settings**.
+
+Shapes can be partially erased. Each outline is a single undoable operation. Camera and Whiteboard modes share the same artwork. PNG export includes the committed drawing layer and has a transparent background.
 
 ---
 
@@ -63,10 +75,10 @@ No build step. No npm install. Just open in a browser.
 ### Option 1 — Local server (recommended)
 
 ```bash
-git clone https://github.com/shard-c6/aurora-air-canvas.git
-cd aurora-air-canvas/web
-python3 -m http.server 9000
-# Open http://localhost:9000
+git clone https://github.com/Mohammad-Dawoud/aurora-air-canvas.git
+cd aurora-air-canvas
+python -m http.server 9011 --bind 127.0.0.1 --directory web
+# Open http://127.0.0.1:9011
 ```
 
 ### Option 2 — Any static host
@@ -83,7 +95,7 @@ Drop the `web/` folder onto [GitHub Pages](https://pages.github.com/), [Vercel](
 aurora-air-canvas/
 ├── web/                        # ← Deploy this folder
 │   ├── index.html              # App shell & HUD markup
-│   ├── app.js                  # Core engine: tracking, gestures, drawing, recognition
+│   ├── app.js                  # Core engine: tracking, gestures, drawing and history
 │   └── style.css               # Glassmorphic design system
 │
 ├── hand_tracking/
@@ -125,10 +137,10 @@ Camera video stream
    └─ renderHandOverlay()     → hand landmarks and cursor on separate overlay
         │
         ▼
-  handleDrawOrEraseStep()     → lerp-smoothed point → drawSegment()
-        │
-        ▼
-  drawingCanvas (2D context)  → neon glow stroke (2-layer: soft outer + hard core)
+  paintAt()                  → dispatches the pen, eraser, or shape tool
+        ├─ drawSegment()      → solid stroke on the drawing canvas
+        └─ updateShape()      → outline on the preview canvas
+            finishShape()    → single shape operation on the drawing canvas
 ```
 
 ### Gesture Priority (highest → lowest)
@@ -169,7 +181,7 @@ python scripts/train_emnist.py --epochs 12
 python scripts/train_emnist.py --epochs 1 --limit-train 5000
 ```
 
-After training, draw a single uppercase letter in the web app and press `Space` to classify it.
+After training, start the Python app with `python main.py` and press `Space` or `R` to classify a drawn letter.
 
 ---
 
@@ -187,7 +199,7 @@ The UI is built with a custom CSS design system — no frameworks, no Tailwind.
 | Font (headings) | Space Grotesk |
 | Font (body/UI) | Inter |
 
-Strokes are rendered as **two canvas layers** — a wide soft glow pass at 18% opacity, then a sharp neon core with `shadowBlur` — giving the signature neon tube effect.
+The drawing layer uses solid colours and rounded strokes. Shape previews and hand landmarks use their own canvas layers.
 
 ---
 
@@ -195,12 +207,11 @@ Strokes are rendered as **two canvas layers** — a wide soft glow pass at 18% o
 
 | Key | Action |
 |---|---|
-| `Z` | Undo last stroke |
-| `Y` | Redo stroke |
+| `Z` | Undo last drawing action |
+| `Y` | Redo drawing action |
 | `C` | Clear canvas |
 | `S` | Export PNG |
 | `W` | Toggle whiteboard / camera mode |
-| `Space` | Run alphabet scan |
 
 ---
 
