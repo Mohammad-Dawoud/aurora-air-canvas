@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "algorithm": "SHA-256",
+  "npm_release_integrity": {
+    "@mediapipe/hands@0.4.1675469240": "sha512-GxoZvL1mmhJxFxjuyj7vnC++JIuInGznHBin5c7ZSq/RbcnGyfEcJrkM/bMu5K1Mz/2Ko+vEX6/+wewmEHPrHg==",
+    "lucide@1.93.0": "sha512-oDmaNKZzOVLNzbzG/YlXIU8MsieGkblMnVbrFfOlejSOIlktr9sDNnDfYqPTZY+8TotuUn+7Qq87JSmvN+I0sg=="
+  },
+  "cairo_google_fonts_revision": "d2528f6d1f43e7d9d0d2e1794afe2ad6fd7d56ba",
+  "files": [
+    {
+      "path": "web/assets/cairo-OFL.txt",
+      "bytes": 4380,
+      "sha256": "ce39edb04b690f144cd40dc59a1be26dcb089e539c8118289d1081cde4449d6f"
+    },
+    {
+      "path": "web/assets/cairo.ttf",
+      "bytes": 599548,
+      "sha256": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"
+    },
+    {
+      "path": "web/vendor/lucide/LICENSE",
+      "bytes": 3208,
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+    },
+    {
+      "path": "web/vendor/lucide/lucide.min.js",
+      "bytes": 527740,
+      "sha256": "cf0e6c9b972246cbb78c39c07516553b2f9817ad2c4c234c99335047b1495a5d"
+    },
+    {
+      "path": "web/vendor/mediapipe/hand_landmark_full.tflite",
+      "bytes": 5478688,
+      "sha256": "8c026882c9ec059ce0f8e75266bee5a9a23c341a40e0000df755374d3d1b9b68"
+    },
+    {
+      "path": "web/vendor/mediapipe/hand_landmark_lite.tflite",
+      "bytes": 2071408,
+      "sha256": "d7fde8ac11f8ce03f8663775bfc323f4fc9f2a38062b4f4efa142874ef5b2a48"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands.binarypb",
+      "bytes": 550,
+      "sha256": "ab76c4215fca99cc2db1b5885cb8398d210e59ebe685245f72e692b4b58421e4"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands.js",
+      "bytes": 45581,
+      "sha256": "a68b21c9553d614384f7f459622e46e02e3c9cfdf7392915a2fa1d615e338473"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands_solution_packed_assets.data",
+      "bytes": 4326731,
+      "sha256": "bdce7b66bfc5b39ba86a47775c98e0b186fe73f8308c2279f852af4c89ffdf42"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands_solution_packed_assets_loader.js",
+      "bytes": 8327,
+      "sha256": "d05c073a62a0c8d2d21c18bc8f158424ece0078ea00a636e9527083b10ca1e17"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands_solution_simd_wasm_bin.js",
+      "bytes": 276479,
+      "sha256": "7720172e0775636e64955fb1091958c8294e01aa100c3272b59b2a543c028cb5"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands_solution_simd_wasm_bin.wasm",
+      "bytes": 6026259,
+      "sha256": "78ef7eb86ebc6424ac06b13f89b9a1fc01ff35e07520e37de98887cf88c06653"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands_solution_wasm_bin.js",
+      "bytes": 276474,
+      "sha256": "2e1faa9965a87f496316e85731c41bde1d9b07dd448f6cd30f5c2262bcd35e29"
+    },
+    {
+      "path": "web/vendor/mediapipe/hands_solution_wasm_bin.wasm",
+      "bytes": 5917209,
+      "sha256": "4e70eaf8063e0e9ac10e682d9d6b55c08d0788f0a8d49925e2e484636526e157"
+    },
+    {
+      "path": "web/vendor/mediapipe/LICENSE",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+  ]
+}

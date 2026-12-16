@@ -1,0 +1,4 @@
+Start-Air-Canvas.bat text eol=crlf
+web/assets/cairo-OFL.txt -text
+web/assets/cairo.ttf -text
+web/vendor/** -text

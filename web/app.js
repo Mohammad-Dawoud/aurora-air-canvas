@@ -14,7 +14,7 @@ function cameraErrorMessage(error, fallback) {
 
 // Camera and tracking settings. Keep the package and its model assets on the same release.
 const tracking = {
-    assets: 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
+    assets: './vendor/mediapipe/',
     maxFps: 30,
     maxNumHands: 1,
     minDetectionConfidence: 0.5,
@@ -1680,15 +1680,15 @@ function showToast(text, type = 'info') {
     if (type === 'success') iconName = 'check-circle';
     else if (type === 'error') iconName = 'alert-triangle';
     
-    toast.innerHTML = `
-        <i data-lucide="${iconName}"></i>
-        <span></span>
-    `;
-    
-    const label = toast.querySelector('span');
+    const icon = document.createElement('i');
+    icon.setAttribute('data-lucide', iconName);
+    icon.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
     const content = typeof text === 'string' ? message(text) : text;
     toastMessages.set(label, content);
     label.textContent = display(content);
+    toast.appendChild(icon);
+    toast.appendChild(label);
     container.appendChild(toast);
     renderIcons();
     

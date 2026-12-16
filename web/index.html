@@ -6,11 +6,11 @@
     <meta name="description" content="ارسم بإيماءات يدك باستخدام الذكاء الاصطناعي" data-i18n-content="product.description">
     <title>الرسم في الهواء</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css?v=localization">
-    <script src="https://unpkg.com/lucide@latest" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous" defer></script>
-    <script src="i18n.js" defer></script>
-    <script src="app.js?v=localization" defer></script>
+    <link rel="stylesheet" href="style.css?v=offline">
+    <script src="vendor/lucide/lucide.min.js" defer></script>
+    <script src="vendor/mediapipe/hands.js" defer></script>
+    <script src="i18n.js?v=offline" defer></script>
+    <script src="app.js?v=offline" defer></script>
 </head>
 <body>
     <main id="app-container">
@@ -55,16 +55,16 @@
             </header>
 
             <aside id="color-palette" class="color-palette" data-control-region aria-label="ألوان القلم" data-i18n-aria-label="ui.palette">
-                <button class="color-bubble active" data-color="Cyan" style="--bubble-color: rgb(0, 240, 255);" aria-label="سماوي" data-i18n-aria-label="color.Cyan" title="سماوي" data-i18n-title="color.Cyan" aria-pressed="true"></button>
-                <button class="color-bubble" data-color="Purple" style="--bubble-color: rgb(255, 85, 210);" aria-label="أرجواني" data-i18n-aria-label="color.Purple" title="أرجواني" data-i18n-title="color.Purple" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Green" style="--bubble-color: rgb(125, 255, 90);" aria-label="أخضر" data-i18n-aria-label="color.Green" title="أخضر" data-i18n-title="color.Green" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="White" style="--bubble-color: rgb(245, 245, 255);" aria-label="أبيض" data-i18n-aria-label="color.White" title="أبيض" data-i18n-title="color.White" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Red" style="--bubble-color: rgb(255, 80, 80);" aria-label="أحمر" data-i18n-aria-label="color.Red" title="أحمر" data-i18n-title="color.Red" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Black" style="--bubble-color: #000000;" aria-label="أسود" data-i18n-aria-label="color.Black" title="أسود" data-i18n-title="color.Black" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Blue" style="--bubble-color: #2563EB;" aria-label="أزرق" data-i18n-aria-label="color.Blue" title="أزرق" data-i18n-title="color.Blue" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Yellow" style="--bubble-color: #FFD600;" aria-label="أصفر" data-i18n-aria-label="color.Yellow" title="أصفر" data-i18n-title="color.Yellow" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Orange" style="--bubble-color: #FF8C00;" aria-label="برتقالي" data-i18n-aria-label="color.Orange" title="برتقالي" data-i18n-title="color.Orange" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Violet" style="--bubble-color: #9333EA;" aria-label="بنفسجي" data-i18n-aria-label="color.Violet" title="بنفسجي" data-i18n-title="color.Violet" aria-pressed="false"></button>
+                <button class="color-bubble active" data-color="Cyan" aria-label="سماوي" data-i18n-aria-label="color.Cyan" title="سماوي" data-i18n-title="color.Cyan" aria-pressed="true"></button>
+                <button class="color-bubble" data-color="Purple" aria-label="أرجواني" data-i18n-aria-label="color.Purple" title="أرجواني" data-i18n-title="color.Purple" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Green" aria-label="أخضر" data-i18n-aria-label="color.Green" title="أخضر" data-i18n-title="color.Green" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="White" aria-label="أبيض" data-i18n-aria-label="color.White" title="أبيض" data-i18n-title="color.White" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Red" aria-label="أحمر" data-i18n-aria-label="color.Red" title="أحمر" data-i18n-title="color.Red" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Black" aria-label="أسود" data-i18n-aria-label="color.Black" title="أسود" data-i18n-title="color.Black" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Blue" aria-label="أزرق" data-i18n-aria-label="color.Blue" title="أزرق" data-i18n-title="color.Blue" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Yellow" aria-label="أصفر" data-i18n-aria-label="color.Yellow" title="أصفر" data-i18n-title="color.Yellow" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Orange" aria-label="برتقالي" data-i18n-aria-label="color.Orange" title="برتقالي" data-i18n-title="color.Orange" aria-pressed="false"></button>
+                <button class="color-bubble" data-color="Violet" aria-label="بنفسجي" data-i18n-aria-label="color.Violet" title="بنفسجي" data-i18n-title="color.Violet" aria-pressed="false"></button>
             </aside>
 
             <div id="clear-warning" class="glass-panel clear-warning" hidden>
@@ -163,7 +163,7 @@
                 <h3 data-i18n="about.uses">التطبيقات العملية</h3>
                 <p data-i18n="about.usesText">التحكم دون لمس، واللوحات التعليمية التفاعلية، والواقع المعزز والافتراضي، والألعاب، وأنظمة التحكم بالإيماءات، والتصميم الرقمي.</p>
                 <h3 data-i18n="about.privacy">الخصوصية</h3>
-                <p data-i18n="about.privacyText">يعالج نموذج تتبع اليد إطارات الكاميرا داخل المتصفح. لا يرسل التطبيق إطارات الفيديو إلى خادم خارجي للتتبع. يحتاج تحميل MediaPipe وملفات النموذج والأيقونات من الإنترنت إلى اتصال عند غيابها من ذاكرة المتصفح.</p>
+                <p data-i18n="about.privacyText">يعالج نموذج تتبع اليد إطارات الكاميرا داخل المتصفح. لا يرسل التطبيق إطارات الفيديو إلى خادم خارجي للتتبع. يحمّل التطبيق النموذج والأيقونات من ملفاته المحلية، ويمكن تشغيله دون اتصال بالإنترنت.</p>
                 <h3 data-i18n="about.tech">التقنيات المستخدمة</h3>
                 <ul class="tech-list">
                     <li><bdi lang="en" dir="ltr">HTML</bdi></li>

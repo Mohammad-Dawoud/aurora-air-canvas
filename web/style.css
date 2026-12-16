@@ -123,6 +123,16 @@ h3 { margin: 12px 0 4px; font-size: .87rem; color: #9de8f3; }
     gap: var(--color-gap);
     pointer-events: auto;
 }
+.color-bubble[data-color="Cyan"] { --bubble-color: rgb(0, 240, 255); }
+.color-bubble[data-color="Purple"] { --bubble-color: rgb(255, 85, 210); }
+.color-bubble[data-color="Green"] { --bubble-color: rgb(125, 255, 90); }
+.color-bubble[data-color="White"] { --bubble-color: rgb(245, 245, 255); }
+.color-bubble[data-color="Red"] { --bubble-color: rgb(255, 80, 80); }
+.color-bubble[data-color="Black"] { --bubble-color: #000000; }
+.color-bubble[data-color="Blue"] { --bubble-color: #2563EB; }
+.color-bubble[data-color="Yellow"] { --bubble-color: #FFD600; }
+.color-bubble[data-color="Orange"] { --bubble-color: #FF8C00; }
+.color-bubble[data-color="Violet"] { --bubble-color: #9333EA; }
 .color-bubble {
     position: relative; display: block;
     width: var(--color-size); height: var(--color-size); padding: 0;

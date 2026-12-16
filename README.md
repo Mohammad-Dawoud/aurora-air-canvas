@@ -4,17 +4,13 @@
 
 <div align="center">
 
-![Aurora Air Canvas Banner](https://img.shields.io/badge/Aurora-Air%20Canvas-00f0ff?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik03IDJhMiAyIDAgMCAwLTIgMnYxNmEyIDIgMCAwIDAgMiAyaDEwYTIgMiAwIDAgMCAyLTJWNGEyIDIgMCAwIDAtMi0ySDd6Ii8+PC9zdmc+)
-![MediaPipe](https://img.shields.io/badge/MediaPipe-Hands-4285F4?style=for-the-badge&logo=google)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=for-the-badge)
+<img src="web/assets/logo.svg" alt="Air Canvas logo" width="64">
 
 **Draw in the air using AI-powered hand tracking.**
 
 Air Canvas is the educational edition of [Aurora Air Canvas](https://github.com/shard-c6/aurora-air-canvas), built for a school science exhibition.
 
-[Live Demo](#) · [Report Bug](../../issues) · [Request Feature](../../issues)
+[Report a bug or request a feature](../../issues)
 
 </div>
 
@@ -76,22 +72,32 @@ Shapes can be partially erased. Each outline is a single undoable operation. Cam
 
 ## 🚀 Quick Start
 
-No build step. No npm install. Just open in a browser.
+The web edition runs offline from the first visit. The repository includes the model, WebAssembly, icons and font. Python 3.10 or later is needed only to run the supplied local HTTP server. The launcher uses Python’s standard library.
 
-### Option 1 — Local server (recommended)
+### Run on Windows
 
-```bash
-git clone https://github.com/Mohammad-Dawoud/aurora-air-canvas.git
-cd aurora-air-canvas
-python -m http.server 9011 --bind 127.0.0.1 --directory web
-# Open http://127.0.0.1:9011
-```
+1. Extract or copy the entire project folder to the computer. Keep the location of the launcher, the web folder and the scripts folder relative to one another.
+2. Double-click [Start-Air-Canvas.bat](Start-Air-Canvas.bat). The launcher opens [Air Canvas on port 9011](http://127.0.0.1:9011/) in your default browser after the server responds.
+3. Leave the launcher window open while you work. Press Ctrl+C to stop the server.
+4. If port 9011 is in use, the launcher reports the conflict. To use another port, open a terminal in the project folder and run `.\Start-Air-Canvas.bat --port 9012`.
 
-### Option 2 — Any static host
+From a terminal on other platforms, run:
 
-Drop the `web/` folder onto [GitHub Pages](https://pages.github.com/), [Vercel](https://vercel.com/), [Netlify](https://netlify.com/), or [Surge](https://surge.sh/) — it works with zero configuration.
+~~~sh
+python3 scripts/serve_air_canvas.py
+~~~
 
-> **Camera permissions required.** The browser will prompt for webcam access when you click "Initialize Camera Feed". MediaPipe and its model assets load from jsDelivr, and Lucide icons load from unpkg when those resources are not cached. The web app processes camera frames in the browser and has no video upload step for hand tracking. The Cairo font is served with the app.
+Use a current Chrome or Edge with WebGL and WebAssembly enabled. Select **Start camera** and allow access only when you want gesture control. The browser requires a secure context for the camera. Use the loopback HTTP link locally or HTTPS when hosted. Mouse and touch drawing work without camera access.
+
+### Static hosting
+
+Serve the complete web folder through a static host. The web edition uses relative paths and works in a subdirectory. The [response header configuration](web/_headers) is used by the local launcher and can be read by Netlify when web is the publish directory. On other hosts, configure the equivalent HTTP headers.
+
+### Privacy and dependencies
+
+The app submits frames to the local MediaPipe model in the browser. The camera starts on request and releases its tracks when stopped or when the page closes. PNG exports contain the drawing layer. Browser storage holds the language preference. Repository links in **About the project** are optional external pages and open only when followed.
+
+See [third-party notices](THIRD_PARTY_NOTICES.md) for the pinned versions and licenses, and [the integrity manifest](THIRD_PARTY_MANIFEST.json) for file sizes and SHA-256 checksums.
 
 ---
 
@@ -104,7 +110,9 @@ aurora-air-canvas/
 │   ├── app.js                  # Core engine: tracking, gestures, drawing and history
 │   ├── i18n.js                 # Arabic and English UI text
 │   ├── assets/                 # SVGs, Cairo font, and font licence
-│   └── style.css               # Glassmorphic design system
+│   ├── vendor/                 # MediaPipe runtime and models, Lucide icons
+│   ├── _headers                # Same-origin security policy
+│   └── style.css               # Interface styles
 │
 ├── hand_tracking/
 │   └── hand_tracker.py         # Python/OpenCV MediaPipe tracker (standalone)
@@ -117,7 +125,9 @@ aurora-air-canvas/
 │   └── preprocess.py           # Image preprocessing pipeline
 ├── ui/
 │   └── hud.py                  # Python OpenCV HUD renderer
+├── Start-Air-Canvas.bat        # Windows launcher for the web edition
 ├── scripts/
+│   ├── serve_air_canvas.py     # Local web server
 │   └── train_emnist.py         # EMNIST CNN training script
 ├── models/                     # Trained model weights (gitignored)
 ├── exports/                    # Saved canvas exports
@@ -257,7 +267,6 @@ Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more informa
 
 - [Google MediaPipe](https://mediapipe.dev/) — hand landmark detection models
 - [Lucide Icons](https://lucide.dev/) — icon library
-- [jsDelivr](https://www.jsdelivr.com/) — CDN for MediaPipe WASM bundles
 - [Aurora Air Canvas by shard-c6](https://github.com/shard-c6/aurora-air-canvas) — original MIT-licensed project
 - [Cairo](https://github.com/google/fonts/tree/main/ofl/cairo) — bundled Arabic font under the [SIL Open Font License](web/assets/cairo-OFL.txt)
 
