@@ -6,11 +6,15 @@
     <meta name="description" content="ارسم بإيماءات يدك باستخدام الذكاء الاصطناعي" data-i18n-content="product.description">
     <title>الرسم في الهواء</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="assets/pwa/icon-192.png">
+    <meta name="theme-color" content="#10131a">
     <link rel="stylesheet" href="style.css?v=ui-contrast">
     <script src="vendor/lucide/lucide.min.js" defer></script>
     <script src="vendor/mediapipe/hands.js" defer></script>
     <script src="i18n.js?v=ui-contrast" defer></script>
     <script src="app.js?v=ui-polish" defer></script>
+    <script src="pwa.js" defer></script>
 </head>
 <body>
     <main id="app-container">
@@ -47,6 +51,14 @@
                         <span class="gesture-icon" aria-hidden="true"><i data-lucide="hand" aria-hidden="true"></i></span>
                         <span id="gesture-text">التوقف</span>
                     </span>
+                    <div class="pwa-controls">
+                        <div class="pwa-status-group" role="status">
+                            <span id="pwa-status" data-i18n="pwa.preparing">جارٍ تجهيز الملفات</span>
+                            <span id="pwa-notice" hidden></span>
+                        </div>
+                        <button id="pwa-retry" class="glass-button" type="button" data-i18n="pwa.retry" hidden>إعادة المحاولة</button>
+                        <button id="pwa-update" class="glass-button" type="button" data-i18n="pwa.update" hidden>تطبيق التحديث</button>
+                    </div>
                 </div>
                 <div class="top-actions">
                     <button type="button" title="حفظ PNG" data-i18n-title="menu.export" id="btn-export" class="glass-button icon-button"><i data-lucide="download" aria-hidden="true"></i><span class="visually-hidden" data-i18n="menu.export">حفظ PNG</span></button>
@@ -147,6 +159,12 @@
                 <div class="panel-heading">
                     <h2 id="settings-panel-heading" data-i18n="ui.settings">الإعدادات</h2>
                     <button type="button" class="glass-button icon-button panel-close" data-close-panel="settings-panel" aria-label="إغلاق" data-i18n-aria-label="ui.close" title="إغلاق" data-i18n-title="ui.close"><i data-lucide="x" aria-hidden="true"></i></button>
+                </div>
+                <div class="setting-row">
+                    <button id="pwa-install" class="glass-button" type="button" aria-controls="pwa-install-help" aria-expanded="false" hidden>
+                        <i data-lucide="download" aria-hidden="true"></i><span data-i18n="pwa.install">تثبيت التطبيق</span>
+                    </button>
+                    <p id="pwa-install-help" class="pwa-install-help" data-i18n="pwa.installHelp" hidden>من قائمة المتصفح، اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية» إذا ظهر الخيار. على iPhone، استخدم قائمة المشاركة في Safari.</p>
                 </div>
                 <div class="setting-row language-setting">
                     <label for="language-select" data-i18n="ui.language">اللغة</label>

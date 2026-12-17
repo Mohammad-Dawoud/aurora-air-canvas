@@ -22,6 +22,7 @@ class AirCanvasHandler(SimpleHTTPRequestHandler):
         **SimpleHTTPRequestHandler.extensions_map,
         ".js": "text/javascript",
         ".wasm": "application/wasm",
+        ".webmanifest": "application/manifest+json",
         ".binarypb": "application/octet-stream",
         ".data": "application/octet-stream",
         ".tflite": "application/octet-stream",

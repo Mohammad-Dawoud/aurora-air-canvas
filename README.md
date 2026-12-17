@@ -4,7 +4,7 @@
 
 [Live Demo](https://aircanvasar.netlify.app/)
 
-[Download the Windows offline bundle](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.1.0/Air-Canvas-v1.1.0-Offline.zip) · [Release notes and SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.1.0)
+[Download the Windows offline bundle](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.2.0/Air-Canvas-v1.2.0-Offline.zip) · [Release notes and SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.2.0)
 
 <div align="center">
 
@@ -95,7 +95,13 @@ python3 scripts/serve_air_canvas.py
 
 Use a current Chrome or Edge with WebGL and WebAssembly enabled. Select **Start camera** and allow access only when you want gesture control. The browser requires a secure context for the camera. Use the loopback HTTP link locally or HTTPS when hosted. Mouse and touch drawing work without camera access.
 
-See the [Arabic Windows launcher guide](RUN-LOCAL.ar.md) for the local development copy. The download above contains the v1.1.0 interface.
+See the [Arabic Windows launcher guide](RUN-LOCAL.ar.md) for the local development copy. The ZIP includes the local server and the files needed to start without internet access.
+
+### Install and use offline
+
+Open Air Canvas once over HTTPS or loopback and wait for **Ready for offline use** before disconnecting. In **Settings**, choose **Install app** when the browser supports a prompt, or **Installation steps** for manual instructions. An available update waits while the app is open. Export any drawing before choosing **Apply update**, which reloads the page after confirmation.
+
+For local development, open [the uncached preview](http://127.0.0.1:9011/?dev=1). When changing a precached asset, bump the revision and keep the file list in `web/service-worker.js` in sync with its URL.
 
 ### Static hosting
 

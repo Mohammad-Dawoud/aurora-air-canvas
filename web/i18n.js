@@ -1,6 +1,22 @@
 // Each entry holds Arabic first and English second.
 const localization = (() => {
     const strings = {
+        "pwa.preparing": ["جارٍ تجهيز الملفات", "Preparing offline files"],
+        "pwa.ready": ["جاهز للعمل دون إنترنت", "Ready for offline use"],
+        "pwa.offline": ["تعمل دون اتصال", "Working offline"],
+        "pwa.failed": ["تعذّر تجهيز الملفات", "Offline setup failed"],
+        "pwa.unsupported": ["التخزين دون اتصال غير متاح", "Offline caching is unavailable"],
+        "pwa.development": ["معاينة التطوير دون تخزين", "Development preview without caching"],
+        "pwa.retry": ["إعادة المحاولة", "Retry"],
+        "pwa.preparingUpdate": ["جارٍ تجهيز التحديث", "Preparing update"],
+        "pwa.available": ["تحديث جديد متاح", "Update available"],
+        "pwa.updateFailed": ["تعذّر تجهيز التحديث، والإصدار الحالي ما زال متاحًا.", "The update failed. The current version is still available."],
+        "pwa.update": ["تطبيق التحديث", "Apply update"],
+        "pwa.closeOthers": ["أغلق نوافذ التطبيق الأخرى بعد حفظ رسوماتك، ثم حاول مجددًا.", "Save your drawings and close other Air Canvas windows, then try again."],
+        "pwa.confirm": ["سيُعاد تحميل التطبيق وتُمسح اللوحة الحالية. احفظ رسمك أولًا إن أردت الاحتفاظ به. هل تريد تطبيق التحديث الآن؟", "Applying the update reloads the app and clears the current canvas. Export your drawing first if you want to keep it. Apply the update now?"],
+        "pwa.install": ["تثبيت التطبيق", "Install app"],
+        "pwa.installGuide": ["طريقة التثبيت", "Installation steps"],
+        "pwa.installHelp": ["من قائمة المتصفح، اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية» إذا ظهر الخيار. على iPhone، استخدم قائمة المشاركة في Safari.", "Open the browser menu and choose Install app or Add to Home Screen if available. On iPhone, use Safari’s Share menu."],
         "offlineText": ["النموذج والأيقونات مرفقة مع المشروع للتشغيل دون اتصال.", "The model and icons are bundled with the app for offline use."],
         "about.offline": ["التشغيل دون إنترنت", "Offline operation"],
         "privacyText": ["تُعالَج إطارات الكاميرا داخل المتصفح، ولا تُرسَل إلى خادم خارجي.", "Camera frames are processed in the browser and never sent to an external server."],

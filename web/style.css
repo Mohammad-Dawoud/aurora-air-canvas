@@ -80,6 +80,13 @@ button[aria-pressed="true"], button[aria-expanded="true"], button.active { borde
 }
 .status { min-width: 0; flex-wrap: wrap; }
 .top-actions { flex-wrap: wrap; justify-content: flex-start; }
+.pwa-controls, .pwa-status-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.pwa-status-group { font-size: .69rem; }
+#pwa-status, #pwa-notice { padding: 2px 6px; border-radius: 8px; background: #172638; color: #d9e8f6; }
+#pwa-status[data-state="ready"] { background: #133830; color: #a8f0d6; }
+#pwa-status[data-state="error"] { background: #492734; color: #ffd4de; }
+.pwa-controls button { min-height: 26px; font-size: .69rem; }
+.pwa-install-help { margin: 0; flex-basis: 100%; color: #cad8e4; }
 .brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .brand-logo { flex: none; width: 32px; height: 32px; }
 .brand-copy { min-width: 0; }
