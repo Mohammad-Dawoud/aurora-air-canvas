@@ -2,6 +2,8 @@
 
 [اقرأ التوثيق بالعربية](README.ar.md)
 
+[Live Demo](https://aircanvasar.netlify.app/)
+
 [Download the Windows offline bundle](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.1.0/Air-Canvas-v1.1.0-Offline.zip) · [Release notes and SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.1.0)
 
 <div align="center">

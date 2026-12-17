@@ -2,6 +2,8 @@
 
 [English documentation](README.md)
 
+[جرّب المشروع](https://aircanvasar.netlify.app/)
+
 [تنزيل حزمة Windows للعمل دون الإنترنت](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.1.0/Air-Canvas-v1.1.0-Offline.zip) · [ملاحظات الإصدار وبصمة SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.1.0)
 
 **ارسم بإيماءات يدك باستخدام الذكاء الاصطناعي.**
