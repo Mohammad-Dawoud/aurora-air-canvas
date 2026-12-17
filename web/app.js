@@ -63,7 +63,7 @@ let modeChange = null;
 let videoMapping = null;
 let canvasRect = null;
 let controlRects = null;
-let paletteTargets = null;
+let dwellGeometry = null;
 let dwell = null;
 let lastConfirmedSelectAt = null;
 let lastGestureAt = null;
@@ -71,6 +71,7 @@ let measurementTimer = null;
 let nextDebugUpdate = 0;
 let lastFps = 0;
 let cameraAction = 'camera.start';
+let openMenu = null;
 
 const diagnostics = {
     camera: 'camera.inactive', model: 'notLoaded', track: 'none', hands: 0,
@@ -86,7 +87,7 @@ const state = {
     canvasType: 'camera', // 'camera' or 'whiteboard'
     brushColor: 'Cyan',
     brushSize: 8,
-    eraserSize: 42,
+    eraserSize: 84,
     
     // Gestures
     currentGesture: 'IDLE',
@@ -182,7 +183,10 @@ window.addEventListener('DOMContentLoaded', () => {
     resizeCanvases();
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(resizeCanvases).observe(document.getElementById('canvas-wrapper'));
-        new ResizeObserver(invalidateControlGeometry).observe(document.querySelector('.top-controls'));
+        const controlObserver = new ResizeObserver(invalidateControlGeometry);
+        for (const region of document.querySelectorAll('.top-controls, .tool-group, .color-palette')) {
+            controlObserver.observe(region);
+        }
     } else {
         window.addEventListener('resize', resizeCanvases);
     }
@@ -237,7 +241,7 @@ function displayPoint({ x, y }) {
 function invalidateControlGeometry() {
     canvasRect = null;
     controlRects = null;
-    paletteTargets = null;
+    dwellGeometry = null;
 }
 
 /**
@@ -271,7 +275,12 @@ function setupEventBindings() {
             changePerformanceMode(button.dataset.profile);
         });
     });
+    bindHeaderMenus();
     bindPanels();
+    document.getElementById('btn-stop-camera').addEventListener('click', () => {
+        stopCamera();
+        startCameraBtnEl.focus();
+    });
     document.getElementById('language-select').addEventListener('change', event => {
         localization.setLanguage(event.target.value);
         renderLanguage();
@@ -282,17 +291,23 @@ function setupEventBindings() {
             document.getElementById('dwell-duration').textContent = measure(state.dwellMs, 'ms');
         });
     });
-    document.querySelectorAll('[data-size]').forEach(button => {
-        button.addEventListener('click', () => {
-            const eraser = button.dataset.size === 'eraser';
-            const key = eraser ? 'eraserSize' : 'brushSize';
-            state[key] = Math.max(eraser ? 12 : 3, Math.min(eraser ? 120 : 42, state[key] + Number(button.dataset.step)));
-            const output = eraser ? document.getElementById('eraser-size-val') : brushSizeValEl;
-            output.textContent = measure(state[key], 'px');
-            cancelShape();
-            commitCurrentStroke();
-        });
-    });
+    for (const [size, key, min, max, output] of [
+        ['brush', 'brushSize', 3, 42, brushSizeValEl],
+        ['eraser', 'eraserSize', 12, 120, document.getElementById('eraser-size-val')]
+    ]) {
+        const buttons = document.querySelectorAll('[data-size="' + size + '"]');
+        for (const button of buttons) {
+            button.addEventListener('click', () => {
+                state[key] = Math.max(min, Math.min(max, state[key] + Number(button.dataset.step)));
+                output.textContent = measure(state[key], 'px');
+                for (const step of buttons) {
+                    step.disabled = Number(step.dataset.step) < 0 ? state[key] === min : state[key] === max;
+                }
+                cancelShape();
+                commitCurrentStroke();
+            });
+        }
+    }
     bindDrawingTools();
     videoEl.addEventListener('resize', () => {
         videoMapping = null;
@@ -387,10 +402,52 @@ function toggleWhiteboard() {
     document.getElementById('btn-whiteboard').setAttribute('aria-pressed', String(whiteboard));
 }
 
+function bindHeaderMenus() {
+    function closeMenu(restoreFocus = false) {
+        if (!openMenu) return;
+        const toggle = document.getElementById(openMenu.getAttribute('aria-labelledby'));
+        toggle.setAttribute('aria-expanded', 'false');
+        openMenu.hidden = true;
+        openMenu = null;
+        invalidateControlGeometry();
+        if (restoreFocus) toggle.focus();
+    }
+
+    for (const toggle of document.querySelectorAll('.menu-toggle')) {
+        const menu = document.getElementById(toggle.getAttribute('aria-controls'));
+        toggle.addEventListener('click', () => {
+            const shouldOpen = menu.hidden;
+            closeMenu();
+            if (!shouldOpen) return;
+            menu.hidden = false;
+            openMenu = menu;
+            toggle.setAttribute('aria-expanded', 'true');
+            menu.style.removeProperty('--menu-shift');
+            const rect = menu.getBoundingClientRect();
+            const shift = Math.max(0, 6 - rect.left)
+                - Math.max(0, rect.right - document.documentElement.clientWidth + 6);
+            menu.style.setProperty('--menu-shift', shift + 'px');
+            invalidateControlGeometry();
+        });
+        menu.addEventListener('click', event => {
+            if (event.target.closest('button')) closeMenu(true);
+        });
+    }
+    document.addEventListener('pointerdown', event => {
+        if (!event.target.closest('.header-menu')) closeMenu();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !openMenu) return;
+        closeMenu(true);
+        event.preventDefault();
+    }, true);
+    window.addEventListener('resize', () => closeMenu());
+}
+
 function bindPanels() {
     const panels = [
         ['btn-guide', 'guide-panel'], ['btn-settings', 'settings-panel'],
-        ['btn-about', 'about-panel'], ['btn-shapes', 'shape-panel']
+        ['btn-about', 'about-panel']
     ];
     for (const [buttonId, panelId] of panels) {
         const button = document.getElementById(buttonId);
@@ -409,13 +466,14 @@ function bindPanels() {
         if (!current) return;
         const button = document.getElementById(current[0]);
         button.click();
-        button.focus();
+        const menu = button.closest('.menu-list');
+        (menu?.hidden ? document.getElementById(menu.getAttribute('aria-labelledby')) : button).focus();
     }
     for (const close of document.querySelectorAll('[data-close-panel]')) {
         close.addEventListener('click', closeOpenPanel);
     }
     window.addEventListener('keydown', event => {
-        if (event.key === 'Escape') closeOpenPanel();
+        if (event.key === 'Escape' && !event.defaultPrevented) closeOpenPanel();
     });
 
     const fullscreen = document.getElementById('btn-fullscreen');
@@ -434,11 +492,8 @@ function bindPanels() {
 }
 
 function bindDrawingTools() {
-    const pen = document.getElementById('tool-pen');
     const eraser = document.getElementById('tool-eraser');
-    const shapes = document.getElementById('btn-shapes');
-    const panel = document.getElementById('shape-panel');
-    const choices = [...panel.querySelectorAll('[data-tool]')];
+    const choices = document.querySelectorAll('[data-tool]');
 
     function selectTool(tool, pointerEraser = false) {
         cancelShape();
@@ -446,21 +501,13 @@ function bindDrawingTools() {
         state.shapeBlocked = state.manualDrawing || state.pinchActive;
         state.drawingTool = tool;
         state.pointerEraser = pointerEraser;
-        pen.setAttribute('aria-pressed', String(!pointerEraser && tool === 'pen'));
         eraser.setAttribute('aria-pressed', String(pointerEraser));
-        shapes.classList.toggle('active', tool !== 'pen');
-        renderToolLabel();
-        for (const button of choices) button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
-        if (!panel.hidden) {
-            const focusWasInPanel = panel.contains(document.activeElement);
-            panel.hidden = true;
-            shapes.setAttribute('aria-expanded', 'false');
-            if (focusWasInPanel) shapes.focus();
+        for (const button of choices) {
+            button.setAttribute('aria-pressed', String(!pointerEraser && button.dataset.tool === tool));
         }
         invalidateControlGeometry();
     }
 
-    pen.addEventListener('click', () => selectTool('pen'));
     eraser.addEventListener('click', () => selectTool(state.drawingTool, true));
     for (const button of choices) button.addEventListener('click', () => selectTool(button.dataset.tool));
 }
@@ -511,7 +558,6 @@ function renderLanguage() {
     localization.apply();
     document.getElementById('language-select').value = localization.language;
     renderCameraLabel();
-    renderToolLabel();
     renderFullscreenLabel();
     fpsValEl.textContent = measure(lastFps, 'fps', 1);
     gestureTextEl.textContent = t('gesture.' + state.currentGesture);
@@ -521,13 +567,6 @@ function renderLanguage() {
     for (const [label, text] of toastMessages) label.textContent = display(text);
     invalidateControlGeometry();
     updateDiagnostics();
-}
-
-function renderToolLabel() {
-    const button = document.getElementById('btn-shapes');
-    const key = state.drawingTool === 'pen' ? 'tool.shapes' : 'tool.' + state.drawingTool;
-    button.querySelector('span').textContent = t(key);
-    button.title = t(key);
 }
 
 function renderFullscreenLabel() {
@@ -542,7 +581,16 @@ function renderFullscreenLabel() {
 
 function renderCameraLabel() {
     cameraStatusEl.querySelector('.badge-text').textContent = t(diagnostics.camera);
-    startCameraBtnEl.querySelector('span').textContent = t(cameraAction);
+    const live = cameraAction === 'camera.stop';
+    const pending = cameraAction === 'camera.cancel' || cameraAction === 'camera.cancelRestart';
+    const label = t(pending ? diagnostics.camera : cameraAction);
+    document.getElementById('camera-launch').hidden = live;
+    document.getElementById('btn-stop-camera').hidden = !live;
+    startCameraBtnEl.disabled = pending;
+    startCameraBtnEl.setAttribute('aria-busy', String(pending));
+    startCameraBtnEl.querySelector('span').textContent = label;
+    startCameraBtnEl.setAttribute('aria-label', label);
+    startCameraBtnEl.title = label;
 }
 
 function setCameraStatus(label, active = false, button = 'camera.start') {
@@ -551,7 +599,6 @@ function setCameraStatus(label, active = false, button = 'camera.start') {
     cameraAction = button;
     cameraStatusEl.className = active ? 'badge badge-success' : 'badge badge-error';
     renderCameraLabel();
-    startCameraBtnEl.classList.toggle('camera-running', active);
     document.getElementById('canvas-wrapper').classList.toggle('streaming', active);
     updateDiagnostics();
 }
@@ -588,7 +635,7 @@ function updateDiagnostics() {
     add('active', t('gesture.' + state.currentGesture));
     add('indexCanvas', coordinate(diagnostics.index));
     add('indexViewport', coordinate(diagnostics.indexScreen));
-    add('hover', diagnostics.hover ? t('color.' + diagnostics.hover) : t('debug.none'));
+    add('hover', diagnostics.hover ? t(diagnostics.hover) : t('debug.none'));
     add('dwell', t('dwell.' + diagnostics.dwellStatus));
     add('dwellElapsed', elapsed(diagnostics.dwellElapsed, state.dwellMs));
     add('dwellReset', display(diagnostics.dwellReset));
@@ -1027,7 +1074,7 @@ function onHandTrackingResults(results, now = performance.now()) {
         && hand.fingers.ring.open && hand.fingers.pinky.open;
     diagnostics.gestureReason = fourOpen ? message('reason.four', { thumb: message('thumb.' + thumbStatus) })
         : message(raw === 'SELECT' ? 'reason.index' : raw === 'DRAW' ? 'reason.pinch' : 'reason.unknown');
-    const palm = raw === 'ERASE' || raw === 'CLEAR' ? getAbsoluteCoords(landmarks[9], mapping) : null;
+    const palm = raw === 'CLEAR' ? getAbsoluteCoords(landmarks[9], mapping) : null;
     let mode = raw;
     let tip = index;
 
@@ -1051,8 +1098,8 @@ function onHandTrackingResults(results, now = performance.now()) {
         const thumb = getAbsoluteCoords(landmarks[4], mapping);
         tip = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2 };
     } else if (raw === 'ERASE') {
-        tip = palm;
-        if (pointOverControls(index) || !canPaintAt(palm, true)) state.eraseSince = null;
+        tip = getAbsoluteCoords(landmarks[11], mapping);
+        if (pointOverControls(index) || !canPaintAt(tip, true)) state.eraseSince = null;
         else state.eraseSince ??= now;
         if (state.eraseSince === null || now - state.eraseSince < tracking.eraseHoldMs) mode = 'IDLE';
     } else if (raw === 'CLEAR') {
@@ -1424,33 +1471,50 @@ function cancelDwell(reason, hidePointer = true) {
     if (hidePointer && !selectCursor.hidden) selectCursor.hidden = true;
 }
 
-function colorTargets() {
-    if (paletteTargets) return paletteTargets;
-    const targets = Array.from(document.querySelectorAll('#color-palette button[data-color]:not(:disabled)'))
+function dwellTargets() {
+    if (dwellGeometry) return dwellGeometry;
+    const targets = Array.from(document.querySelectorAll('button[data-dwell-target]'))
         .map(target => {
             const box = target.getBoundingClientRect();
-            return { target, x: box.left + box.width / 2, y: box.top + box.height / 2,
-                radius: Math.min(box.width, box.height) / 2 };
-        }).filter(({ radius }) => radius > 0);
+            return { target, box, circular: target.classList.contains('color-bubble') };
+        })
+        .filter(({ target, box }) => box.width > 0 && box.height > 0
+            && getComputedStyle(target).visibility === 'visible');
+
     for (const item of targets) {
-        const gap = targets.reduce((limit, other) => other === item ? limit : Math.min(limit,
-            Math.hypot(item.x - other.x, item.y - other.y) - item.radius - other.radius), Infinity);
+        let gap = Infinity;
+        for (const other of targets) {
+            if (other === item) continue;
+            const a = item.box;
+            const b = other.box;
+            gap = Math.min(gap, Math.hypot(Math.max(0, a.left - b.right, b.left - a.right),
+                Math.max(0, a.top - b.bottom, b.top - a.bottom)));
+        }
         item.margin = Math.max(0, Math.min(tracking.dwellTolerance, gap / 2 - 1));
     }
-    paletteTargets = targets;
-    return targets;
+    return dwellGeometry = targets;
 }
 
 function updateDwell({ x, y }, now, confirmed) {
-    const targets = colorTargets();
-    const inside = ({ x: cx, y: cy, radius }, margin = 0) =>
-        (x - cx) ** 2 + (y - cy) ** 2 <= (radius + margin) ** 2;
+    if (openMenu?.contains(document.elementFromPoint(x, y))) {
+        cancelDwell(message('reason.controls'));
+        return;
+    }
+    const targets = dwellTargets();
+    const inside = ({ box, circular }, margin = 0) => {
+        if (!circular) return x >= box.left - margin && x <= box.right + margin
+            && y >= box.top - margin && y <= box.bottom + margin;
+        const rx = box.width / 2;
+        const ry = box.height / 2;
+        return ((x - box.left - rx) / (rx + margin)) ** 2
+            + ((y - box.top - ry) / (ry + margin)) ** 2 <= 1;
+    };
     const direct = targets.find(item => inside(item));
     const retained = dwell && targets.find(item => item.target === dwell.target);
     const hit = direct ?? (retained && inside(retained, retained.margin) ? retained : null);
     if (hit?.target !== dwell?.target) {
-        cancelDwell(message(hit ? 'reason.movedColor' : 'reason.leftColor'), false);
-        if (hit && confirmed) {
+        cancelDwell(message(hit ? 'reason.movedTarget' : 'reason.leftTarget'), false);
+        if (hit && confirmed && !hit.target.disabled) {
             dwell = { target: hit.target, elapsed: 0, lastAt: now, confirmed: true, triggered: false };
             dwell.target.classList.add('dwell-hover');
         }
@@ -1458,8 +1522,12 @@ function updateDwell({ x, y }, now, confirmed) {
 
     selectCursor.hidden = false;
     selectCursor.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
-    diagnostics.hover = hit?.target.dataset.color ?? null;
+    diagnostics.hover = hit && !hit.target.disabled ? hit.target.dataset.dwellTarget : null;
     if (!dwell) return;
+    if (dwell.target.disabled && !dwell.triggered) {
+        cancelDwell(message('reason.leftTarget'), false);
+        return;
+    }
     if (confirmed && dwell.confirmed && !dwell.triggered) dwell.elapsed += now - dwell.lastAt;
     dwell.lastAt = now;
     dwell.confirmed = confirmed;

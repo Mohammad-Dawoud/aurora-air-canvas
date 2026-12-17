@@ -2,9 +2,11 @@
 
 import argparse
 import errno
+import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import socket
+import sys
 from threading import Thread
 from urllib.request import ProxyHandler, build_opener
 import webbrowser
@@ -38,6 +40,10 @@ class AirCanvasHandler(SimpleHTTPRequestHandler):
         self.send_error(404)
         return None
 
+    def log_request(self, code="-", size="-"):
+        if str(code).startswith(("4", "5")):
+            super().log_request(code, size)
+
     def end_headers(self):
         for name, value in self.server.response_headers.items():
             self.send_header(name, value)
@@ -60,51 +66,68 @@ def open_when_ready(url):
         with opener.open(url + "index.html", timeout=5) as response:
             ready = response.status == 200
         if ready and webbrowser.open(url):
+            print("[OK] Browser launch requested.", flush=True)
             return
     except (OSError, webbrowser.Error):
         pass
-    print(f"افتح التطبيق يدويًا في متصفحك عبر {url}", flush=True)
+    print(f"[WARNING] Could not open the browser automatically. Open {url} manually.", flush=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="تشغيل الرسم في الهواء على هذا الجهاز")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="منفذ الخادم المحلي")
-    parser.add_argument("--no-browser", action="store_true", help="تشغيل الخادم دون فتح المتصفح")
+    print("AIR CANVAS - OFFLINE MODE", flush=True)
+    parser = argparse.ArgumentParser(description="Run Air Canvas on this computer.")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="local HTTP port (default: 9011)")
+    parser.add_argument("--no-browser", action="store_true", help="serve the app without launching a browser")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
-        parser.error("رقم المنفذ يجب أن يكون بين 1 و65535.")
+        parser.error("the port must be between 1 and 65535")
 
+    print(f"[OK] Python {sys.version.split()[0]} detected.", flush=True)
+    print("[INFO] Checking application files...", flush=True)
     try:
         header_lines = (WEB_ROOT / "_headers").read_text(encoding="utf-8").splitlines()
         response_headers = dict(line.strip().split(": ", 1) for line in header_lines if line.startswith("  "))
-        if not (WEB_ROOT / "index.html").is_file():
-            raise FileNotFoundError("index.html")
-    except (OSError, ValueError) as error:
-        print("ملفات التطبيق ناقصة أو تعذرت قراءتها. تأكد من نسخ مجلد المشروع كاملًا.")
-        print(error)
+        manifest = json.loads((WEB_ROOT.parent / "THIRD_PARTY_MANIFEST.json").read_text(encoding="utf-8"))
+        required = ["web/index.html", "web/style.css", "web/app.js", "web/i18n.js",
+                    "web/assets/logo.svg", "web/assets/gestures.svg"]
+        required.extend(item["path"] for item in manifest["files"])
+        missing = [name for name in required if not (WEB_ROOT.parent / name).is_file()]
+    except (OSError, ValueError, KeyError, TypeError):
+        print("[ERROR] Could not read the security headers or dependency manifest.")
         return 1
+    if missing:
+        print("[ERROR] Required files are missing. Copy or extract the complete project folder.")
+        for name in missing:
+            print(f"  - {name}")
+        return 1
+    print("[OK] Required application files found.", flush=True)
+    print(f"[INFO] Starting the local HTTP server on port {args.port}...", flush=True)
 
     try:
         server = AirCanvasServer((HOST, args.port), AirCanvasHandler)
     except OSError as error:
         if error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) in (10013, 10048):
-            print(f"المنفذ {args.port} مشغول أو محجوز. استخدم منفذًا متاحًا مثل --port 9012.")
+            alternate = 9012 if args.port != 9012 else DEFAULT_PORT
+            print(f"[ERROR] Port {args.port} is already in use or reserved.")
+            print(f"[INFO] To try port {alternate}, run: .\\Start-Air-Canvas.bat --port {alternate}")
+            print(f"[INFO] Alternate URL: http://{HOST}:{alternate}/")
         else:
-            print(f"تعذّر بدء الخادم المحلي على المنفذ {args.port}.")
-            print(error)
+            print(f"[ERROR] Could not start the local server on port {args.port} (error {error.errno}).")
         return 1
 
     url = f"http://{HOST}:{args.port}/"
-    print(f"الرسم في الهواء يعمل على {url}", flush=True)
-    print("اترك هذه النافذة مفتوحة. اضغط Ctrl+C لإيقاف الخادم.", flush=True)
+    print(f"[OK] Local server listening at {url}", flush=True)
+    print("[INFO] An internet connection is not required.", flush=True)
+    print("[INFO] Keep this window open. Press Ctrl+C to stop the server.", flush=True)
     server.response_headers = response_headers
     with server:
         if not args.no_browser:
+            print("[INFO] The browser will open automatically after the server responds.", flush=True)
             Thread(target=open_when_ready, args=(url,), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
-            print("\nأُوقف خادم الرسم في الهواء.")
+            print("\n[INFO] Air Canvas server stopped.")
     return 0
 
 

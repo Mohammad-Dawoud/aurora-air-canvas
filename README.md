@@ -2,7 +2,7 @@
 
 [اقرأ التوثيق بالعربية](README.ar.md)
 
-[Download the Windows offline bundle](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.0.0/Air-Canvas-v1.0.0-Offline.zip) · [Release notes and SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.0.0)
+[Download the Windows offline bundle](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/download/v1.1.0/Air-Canvas-v1.1.0-Offline.zip) · [Release notes and SHA-256](https://github.com/Mohammad-Dawoud/aurora-air-canvas/releases/tag/v1.1.0)
 
 <div align="center">
 
@@ -18,7 +18,7 @@ Air Canvas is the educational edition of [Aurora Air Canvas](https://github.com/
 
 ---
 
-![Air Canvas running in English with the whiteboard and gesture guide open](docs/screenshots/air-canvas-v1-en.png)
+![Air Canvas v1.1.0 running in English](docs/screenshots/air-canvas-v1.1-en.png)
 
 ## 🎯 What is this?
 
@@ -53,22 +53,22 @@ Built with a **glassmorphic dark-mode HUD**, a solid-colour pen, geometric tools
 | Hand Gesture | Action |
 |---|---|
 | 🤏 Pinch (thumb + index finger) | **Draw** |
-| ☝️ Index finger up (alone) | **Move cursor / select colour** by hovering over a palette colour for 850 ms (default) |
+| ☝️ Index finger up (alone) | **Move cursor / choose a colour, drawing tool or size step** by holding over its button for 850 ms (default) |
 | 4️⃣ Four fingers up (thumb folded) | **Erase** |
 | ✊ Closed fist | **Idle** — stop drawing, erasing and selecting |
 | 🖐️ All five fingers extended for 2 seconds | **Clear** entire canvas (undo available) |
 
-> These gestures apply to the customised web version. Palette colours support hand-controlled selection. The other toolbar controls use the mouse, touch, or supported keyboard shortcuts.
+> These gestures apply to the customised web version. The ten colours, six drawing tools, and four size buttons support hand-controlled selection. Camera, history, export, and information controls use the mouse, touch, or supported keyboard shortcuts.
 
 ---
 
 ## Drawing tools
 
-Choose **Freehand Pen** for solid-colour strokes, or open **Shapes** and choose an outline tool. Set the colour and pen size before drawing. The ten swatches sit in a single row at the top.
+Choose **Freehand Pen** for solid-colour strokes, or select an outline tool directly beside the palette. The header presents save and edit commands as icons, and display controls with icons and text. The ten swatches, six drawing tools and size controls sit below it. Start the camera in the centre of the canvas and stop it in the bottom-right corner.
 
 - **Hand** — pinch to set the start, move while pinching to preview the shape, then release to place it.
 - **Mouse or touchscreen** — press, drag, and release on the canvas.
-- **Colour palette** — use a raised index finger to hold over a swatch for 850 ms by default, or click or tap it. Adjust the dwell duration under **Settings**.
+- **Dwell selection** — hold the index cursor over a colour, drawing tool or size step for 850 ms by default. Move away and return to apply another step. Adjust the dwell duration under **Settings**. Pen size starts at 8 px and changes by 1 px. Eraser size starts at 84 px and changes by 4 px. Hand erasing follows the middle finger’s landmark 11.
 
 Shapes can be partially erased. Each outline is a single undoable operation. Camera and Whiteboard modes share the same artwork. PNG export includes the committed drawing layer and has a transparent background.
 
@@ -93,13 +93,15 @@ python3 scripts/serve_air_canvas.py
 
 Use a current Chrome or Edge with WebGL and WebAssembly enabled. Select **Start camera** and allow access only when you want gesture control. The browser requires a secure context for the camera. Use the loopback HTTP link locally or HTTPS when hosted. Mouse and touch drawing work without camera access.
 
+See the [Arabic Windows launcher guide](RUN-LOCAL.ar.md) for the local development copy. The download above contains the v1.1.0 interface.
+
 ### Static hosting
 
 Serve the complete web folder through a static host. The web edition uses relative paths and works in a subdirectory. The [response header configuration](web/_headers) is used by the local launcher and can be read by Netlify when web is the publish directory. On other hosts, configure the equivalent HTTP headers.
 
 ### Privacy and dependencies
 
-The app submits frames to the local MediaPipe model in the browser. The camera starts on request and releases its tracks when stopped or when the page closes. PNG exports contain the drawing layer. Browser storage holds the language preference. Repository links in **About the project** are optional external pages and open only when followed.
+The app submits frames to the local MediaPipe model in the browser. The camera starts on request and releases its tracks when stopped or when the page closes. PNG exports contain the drawing layer. Browser storage holds the language preference. The repository link in **About the project** requires internet access when followed.
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for the pinned versions and licenses, and [the integrity manifest](THIRD_PARTY_MANIFEST.json) for file sizes and SHA-256 checksums.
 

@@ -6,11 +6,11 @@
     <meta name="description" content="ارسم بإيماءات يدك باستخدام الذكاء الاصطناعي" data-i18n-content="product.description">
     <title>الرسم في الهواء</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css?v=offline">
+    <link rel="stylesheet" href="style.css?v=ui-contrast">
     <script src="vendor/lucide/lucide.min.js" defer></script>
     <script src="vendor/mediapipe/hands.js" defer></script>
-    <script src="i18n.js?v=offline" defer></script>
-    <script src="app.js?v=offline" defer></script>
+    <script src="i18n.js?v=ui-contrast" defer></script>
+    <script src="app.js?v=ui-polish" defer></script>
 </head>
 <body>
     <main id="app-container">
@@ -19,13 +19,20 @@
             <canvas id="drawing-canvas" aria-label="مساحة الرسم" data-i18n-aria-label="ui.canvas"></canvas>
             <canvas id="shape-preview" aria-hidden="true"></canvas>
             <canvas id="hands-overlay" aria-hidden="true"></canvas>
-            <button id="btn-start-camera" class="glass-button start-camera-btn" data-control-region>
-                <i data-lucide="video" aria-hidden="true"></i><span>تشغيل الكاميرا</span>
-            </button>
         </div>
 
+        <div id="camera-launch" class="camera-launch" data-control-region>
+            <button id="btn-start-camera" type="button" class="glass-button camera-start" aria-describedby="camera-hint">
+                <i data-lucide="video" aria-hidden="true"></i><span>تشغيل الكاميرا</span>
+            </button>
+            <p id="camera-hint" data-i18n="camera.hint">ابدأ الرسم والتحكم باستخدام إيماءات يدك</p>
+        </div>
+        <button id="btn-stop-camera" type="button" class="glass-button camera-stop" data-control-region hidden>
+            <i data-lucide="video-off" aria-hidden="true"></i><span data-i18n="camera.stop">إيقاف الكاميرا</span>
+        </button>
+
         <div class="top-controls">
-            <header class="glass-panel top-bar">
+            <header class="glass-panel top-bar" data-control-region>
                 <div class="status" aria-label="حالة التتبع" data-i18n-aria-label="ui.tracking">
                     <div class="brand">
                         <img class="brand-logo" src="assets/logo.svg" width="32" height="32" alt="">
@@ -41,31 +48,62 @@
                         <span id="gesture-text">التوقف</span>
                     </span>
                 </div>
-                <div class="top-actions" data-control-region>
-                    <button id="btn-guide" class="glass-button" title="دليل الإيماءات" data-i18n-title="ui.guide" aria-expanded="false" aria-controls="guide-panel" data-i18n="ui.guideShort">الإيماءات</button>
-                    <button id="btn-settings" class="glass-button" aria-expanded="false" aria-controls="settings-panel" data-i18n="ui.settings">الإعدادات</button>
-                    <button id="btn-about" class="glass-button" title="حول المشروع" data-i18n-title="ui.about" aria-expanded="false" aria-controls="about-panel" data-i18n="ui.aboutShort">حول المشروع</button>
-                    <button id="btn-whiteboard" class="glass-button" aria-pressed="false" title="التبديل بين الكاميرا واللوحة البيضاء" data-i18n-title="ui.toggleWhiteboard">
-                        <i data-lucide="presentation" aria-hidden="true"></i><span data-i18n="ui.whiteboard">اللوحة البيضاء</span>
-                    </button>
-                    <button id="btn-fullscreen" class="glass-button" aria-pressed="false" title="ملء الشاشة" aria-label="ملء الشاشة">
-                        <i data-lucide="maximize" aria-hidden="true"></i><span>ملء الشاشة</span>
-                    </button>
+                <div class="top-actions">
+                    <button type="button" title="حفظ PNG" data-i18n-title="menu.export" id="btn-export" class="glass-button icon-button"><i data-lucide="download" aria-hidden="true"></i><span class="visually-hidden" data-i18n="menu.export">حفظ PNG</span></button>
+                    <button type="button" title="تراجع" data-i18n-title="ui.undo" id="btn-undo" class="glass-button icon-button"><i data-lucide="undo-2" aria-hidden="true"></i><span class="visually-hidden" data-i18n="ui.undo">تراجع</span></button>
+                    <button type="button" title="إعادة" data-i18n-title="ui.redo" id="btn-redo" class="glass-button icon-button"><i data-lucide="redo-2" aria-hidden="true"></i><span class="visually-hidden" data-i18n="ui.redo">إعادة</span></button>
+                    <button type="button" title="الممحاة اليدوية" data-i18n-title="menu.eraser" id="tool-eraser" class="glass-button icon-button" aria-pressed="false"><i data-lucide="eraser" aria-hidden="true"></i><span class="visually-hidden" data-i18n="menu.eraser">الممحاة اليدوية</span></button>
+                    <button type="button" title="مسح اللوحة" data-i18n-title="ui.clear" id="btn-clear" class="glass-button icon-button"><i data-lucide="trash-2" aria-hidden="true"></i><span class="visually-hidden" data-i18n="ui.clear">مسح اللوحة</span></button>
+                    <button type="button" id="btn-landmarks" class="glass-button" aria-pressed="true"><i data-lucide="scan-line" aria-hidden="true"></i><span data-i18n="ui.landmarks">نقاط تتبع اليد</span></button>
+                    <button type="button" id="btn-fullscreen" class="glass-button" aria-pressed="false"><i data-lucide="maximize" aria-hidden="true"></i><span data-i18n="ui.fullscreen">ملء الشاشة</span></button>
+                    <button type="button" id="btn-whiteboard" class="glass-button" aria-pressed="false"><i data-lucide="presentation" aria-hidden="true"></i><span data-i18n="ui.whiteboard">اللوحة البيضاء</span></button>
+                    <button type="button" id="btn-settings" class="glass-button" aria-expanded="false" aria-controls="settings-panel"><i data-lucide="settings" aria-hidden="true"></i><span data-i18n="ui.settings">الإعدادات</span></button>
+                    <div class="header-menu">
+                        <button type="button" id="menu-toggle-help" class="glass-button menu-toggle" aria-expanded="false" aria-controls="menu-help"><i data-lucide="circle-help" aria-hidden="true"></i><span data-i18n="menu.help">مساعدة</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+                        <div id="menu-help" class="glass-panel menu-list" role="group" aria-labelledby="menu-toggle-help" data-control-region hidden>
+                            <button type="button" id="btn-guide" class="glass-button" aria-expanded="false" aria-controls="guide-panel"><i data-lucide="book-open" aria-hidden="true"></i><span data-i18n="ui.guide">دليل الإيماءات</span></button>
+                            <button type="button" id="btn-about" class="glass-button" aria-expanded="false" aria-controls="about-panel"><i data-lucide="info" aria-hidden="true"></i><span data-i18n="ui.aboutShort">حول المشروع</span></button>
+                        </div>
+                    </div>
                 </div>
             </header>
 
-            <aside id="color-palette" class="color-palette" data-control-region aria-label="ألوان القلم" data-i18n-aria-label="ui.palette">
-                <button class="color-bubble active" data-color="Cyan" aria-label="سماوي" data-i18n-aria-label="color.Cyan" title="سماوي" data-i18n-title="color.Cyan" aria-pressed="true"></button>
-                <button class="color-bubble" data-color="Purple" aria-label="أرجواني" data-i18n-aria-label="color.Purple" title="أرجواني" data-i18n-title="color.Purple" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Green" aria-label="أخضر" data-i18n-aria-label="color.Green" title="أخضر" data-i18n-title="color.Green" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="White" aria-label="أبيض" data-i18n-aria-label="color.White" title="أبيض" data-i18n-title="color.White" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Red" aria-label="أحمر" data-i18n-aria-label="color.Red" title="أحمر" data-i18n-title="color.Red" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Black" aria-label="أسود" data-i18n-aria-label="color.Black" title="أسود" data-i18n-title="color.Black" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Blue" aria-label="أزرق" data-i18n-aria-label="color.Blue" title="أزرق" data-i18n-title="color.Blue" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Yellow" aria-label="أصفر" data-i18n-aria-label="color.Yellow" title="أصفر" data-i18n-title="color.Yellow" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Orange" aria-label="برتقالي" data-i18n-aria-label="color.Orange" title="برتقالي" data-i18n-title="color.Orange" aria-pressed="false"></button>
-                <button class="color-bubble" data-color="Violet" aria-label="بنفسجي" data-i18n-aria-label="color.Violet" title="بنفسجي" data-i18n-title="color.Violet" aria-pressed="false"></button>
-            </aside>
+            <section class="drawing-controls" aria-label="أدوات الرسم" data-i18n-aria-label="ui.tools" data-control-region>
+                <aside id="color-palette" class="color-palette" data-control-region aria-label="ألوان القلم" data-i18n-aria-label="ui.palette">
+                    <button class="color-bubble active" data-color="Cyan" data-dwell-target="color.Cyan" aria-label="سماوي" data-i18n-aria-label="color.Cyan" title="سماوي" data-i18n-title="color.Cyan" aria-pressed="true"></button>
+                    <button class="color-bubble" data-color="Purple" data-dwell-target="color.Purple" aria-label="أرجواني" data-i18n-aria-label="color.Purple" title="أرجواني" data-i18n-title="color.Purple" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Green" data-dwell-target="color.Green" aria-label="أخضر" data-i18n-aria-label="color.Green" title="أخضر" data-i18n-title="color.Green" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="White" data-dwell-target="color.White" aria-label="أبيض" data-i18n-aria-label="color.White" title="أبيض" data-i18n-title="color.White" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Red" data-dwell-target="color.Red" aria-label="أحمر" data-i18n-aria-label="color.Red" title="أحمر" data-i18n-title="color.Red" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Black" data-dwell-target="color.Black" aria-label="أسود" data-i18n-aria-label="color.Black" title="أسود" data-i18n-title="color.Black" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Blue" data-dwell-target="color.Blue" aria-label="أزرق" data-i18n-aria-label="color.Blue" title="أزرق" data-i18n-title="color.Blue" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Yellow" data-dwell-target="color.Yellow" aria-label="أصفر" data-i18n-aria-label="color.Yellow" title="أصفر" data-i18n-title="color.Yellow" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Orange" data-dwell-target="color.Orange" aria-label="برتقالي" data-i18n-aria-label="color.Orange" title="برتقالي" data-i18n-title="color.Orange" aria-pressed="false"></button>
+                    <button class="color-bubble" data-color="Violet" data-dwell-target="color.Violet" aria-label="بنفسجي" data-i18n-aria-label="color.Violet" title="بنفسجي" data-i18n-title="color.Violet" aria-pressed="false"></button>
+                </aside>
+                <div class="drawing-tool-groups">
+                    <div class="tool-group" role="group" aria-label="القلم والأشكال" data-i18n-aria-label="ui.shapeChoice">
+                        <button id="tool-pen" data-tool="pen" data-dwell-target="tool.pen" class="glass-button icon-button" aria-label="القلم الحر" data-i18n-aria-label="tool.pen" title="القلم الحر" data-i18n-title="tool.pen" aria-pressed="true"><i data-lucide="pen-tool" aria-hidden="true"></i></button>
+                        <button class="glass-button icon-button" data-tool="line" data-dwell-target="tool.line" title="خط مستقيم" data-i18n-title="tool.line" aria-label="خط مستقيم" data-i18n-aria-label="tool.line" aria-pressed="false"><i data-lucide="minus" aria-hidden="true"></i></button>
+                        <button class="glass-button icon-button" data-tool="rectangle" data-dwell-target="tool.rectangle" title="مستطيل" data-i18n-title="tool.rectangle" aria-label="مستطيل" data-i18n-aria-label="tool.rectangle" aria-pressed="false"><i data-lucide="rectangle-horizontal" aria-hidden="true"></i></button>
+                        <button class="glass-button icon-button" data-tool="square" data-dwell-target="tool.square" title="مربع" data-i18n-title="tool.square" aria-label="مربع" data-i18n-aria-label="tool.square" aria-pressed="false"><i data-lucide="square" aria-hidden="true"></i></button>
+                        <button class="glass-button icon-button" data-tool="circle" data-dwell-target="tool.circle" title="دائرة" data-i18n-title="tool.circle" aria-label="دائرة" data-i18n-aria-label="tool.circle" aria-pressed="false"><i data-lucide="circle" aria-hidden="true"></i></button>
+                        <button class="glass-button icon-button" data-tool="triangle" data-dwell-target="tool.triangle" title="مثلث" data-i18n-title="tool.triangle" aria-label="مثلث" data-i18n-aria-label="tool.triangle" aria-pressed="false"><i data-lucide="triangle" aria-hidden="true"></i></button>
+                    </div>
+                    <div class="tool-group" role="group" aria-label="سماكة القلم" data-i18n-aria-label="ui.penSize">
+                        <i data-lucide="pen-tool" aria-hidden="true"></i>
+                        <button class="glass-button step" data-size="brush" data-step="-1" aria-label="تقليل سماكة القلم" data-i18n-aria-label="ui.penSmaller" title="تقليل سماكة القلم" data-i18n-title="ui.penSmaller" data-dwell-target="ui.penSmaller">−</button>
+                        <output id="brush-size-val" aria-label="سماكة القلم" data-i18n-aria-label="ui.penSize" title="سماكة القلم" data-i18n-title="ui.penSize">٨ بكسل</output>
+                        <button class="glass-button step" data-size="brush" data-step="1" aria-label="زيادة سماكة القلم" data-i18n-aria-label="ui.penBigger" title="زيادة سماكة القلم" data-i18n-title="ui.penBigger" data-dwell-target="ui.penBigger">+</button>
+                    </div>
+                    <div class="tool-group" role="group" aria-label="حجم الممحاة" data-i18n-aria-label="ui.eraserSize">
+                        <i data-lucide="eraser" aria-hidden="true"></i>
+                        <button class="glass-button step" data-size="eraser" data-step="-4" aria-label="تقليل حجم الممحاة" data-i18n-aria-label="ui.eraserSmaller" title="تقليل حجم الممحاة" data-i18n-title="ui.eraserSmaller" data-dwell-target="ui.eraserSmaller">−</button>
+                        <output id="eraser-size-val" aria-label="حجم الممحاة" data-i18n-aria-label="ui.eraserSize" title="حجم الممحاة" data-i18n-title="ui.eraserSize">٨٤ بكسل</output>
+                        <button class="glass-button step" data-size="eraser" data-step="4" aria-label="زيادة حجم الممحاة" data-i18n-aria-label="ui.eraserBigger" title="زيادة حجم الممحاة" data-i18n-title="ui.eraserBigger" data-dwell-target="ui.eraserBigger">+</button>
+                    </div>
+                </div>
+            </section>
 
             <div id="clear-warning" class="glass-panel clear-warning" hidden>
                 <span data-i18n="clear.warning">أبقِ كفّك مفتوحة لمسح اللوحة. يمكنك استعادة الرسم بزر التراجع.</span>
@@ -82,10 +120,10 @@
                         <div><strong data-i18n="gesture.DRAW">الرسم</strong><p data-i18n="guide.draw">قرّب الإبهام والسبابة وحرّك يدك لرسم الخطوط أو الأشكال.</p></div>
                     </li>
                     <li><svg class="gesture-illustration" aria-hidden="true" width="48" height="48"><use href="assets/gestures.svg#select"></use></svg>
-                        <div><strong data-i18n="gesture.SELECT">الاختيار</strong><p data-i18n="guide.select">ارفع السبابة وحدها وحرّك المؤشر. ثبّته على أحد الألوان في الأعلى لاختياره.</p></div>
+                        <div><strong data-i18n="gesture.SELECT">الاختيار</strong><p data-i18n="guide.select">ارفع السبابة وحدها وثبّت المؤشر فوق لون أو أداة رسم أو زر لتغيير الحجم.</p></div>
                     </li>
                     <li><svg class="gesture-illustration" aria-hidden="true" width="48" height="48"><use href="assets/gestures.svg#erase"></use></svg>
-                        <div><strong data-i18n="gesture.ERASE">الممحاة</strong><p data-i18n="guide.erase">ارفع أربعة أصابع واطوِ الإبهام، ثم حرّك كفّك للمحو.</p></div>
+                        <div><strong data-i18n="gesture.ERASE">الممحاة</strong><p data-i18n="guide.erase">ارفع أربعة أصابع واطوِ الإبهام. حرّك الإصبع الأوسط لتوجيه مؤشر الممحاة.</p></div>
                     </li>
                     <li><svg class="gesture-illustration" aria-hidden="true" width="48" height="48"><use href="assets/gestures.svg#clear"></use></svg>
                         <div><strong data-i18n="gesture.CLEAR">مسح اللوحة</strong><p data-i18n="guide.clear">افتح الأصابع الخمسة لثانيتين متواصلتين. يمكنك استعادة الرسم بزر التراجع.</p></div>
@@ -95,7 +133,7 @@
                     </li>
                 </ul>
                 <p class="guide-note" data-i18n="guide.shapes">لرسم شكل، اختره، ثم قرّب الإبهام والسبابة، وحرّك يدك، وباعد بين الإصبعين لتثبيته.</p>
-                <p class="guide-note" data-i18n="guide.tools">اختر الأشكال وبقية أدوات الواجهة بالفأرة أو اللمس.</p>
+                <p class="guide-note" data-i18n="guide.tools">اختر القلم والأشكال والألوان وثبّت المؤشر فوق + أو − لتغيير سماكة القلم أو حجم الممحاة. استخدم الفأرة أو اللمس لبقية أزرار الواجهة.</p>
                 <ul class="shortcut-list">
                     <li><kbd dir="ltr">Z</kbd> <span data-i18n="ui.undo">تراجع</span></li>
                     <li><kbd dir="ltr">Y</kbd> <span data-i18n="ui.redo">إعادة</span></li>
@@ -122,10 +160,10 @@
                     <button class="glass-button" data-profile="balanced" aria-pressed="false" data-i18n="profile.balanced">متوازن</button>
                     <button class="glass-button" data-profile="high" aria-pressed="false" data-i18n="profile.high">جودة عالية</button>
                 </div>
-                <div class="setting-row" role="group" aria-label="مدة تثبيت المؤشر لاختيار اللون" data-i18n-aria-label="ui.dwellDuration">
-                    <span class="setting-label" data-i18n="ui.dwellLabel">مدة اختيار اللون</span>
+                <div class="setting-row" role="group" aria-label="مدة تثبيت المؤشر لاختيار أداة أو لون" data-i18n-aria-label="ui.dwellDuration">
+                    <span class="setting-label" data-i18n="ui.dwellLabel">مدة الاختيار بالتثبيت</span>
                     <button class="glass-button" data-dwell-step="-100" aria-label="تقليل مدة التثبيت" data-i18n-aria-label="ui.dwellLess" title="تقليل مدة التثبيت" data-i18n-title="ui.dwellLess">−</button>
-                    <output id="dwell-duration" aria-label="مدة تثبيت المؤشر لاختيار اللون" data-i18n-aria-label="ui.dwellDuration">٨٥٠ ملّي ثانية</output>
+                    <output id="dwell-duration" aria-label="مدة تثبيت المؤشر لاختيار أداة أو لون" data-i18n-aria-label="ui.dwellDuration">٨٥٠ ملّي ثانية</output>
                     <button class="glass-button" data-dwell-step="100" aria-label="إطالة مدة التثبيت" data-i18n-aria-label="ui.dwellMore" title="إطالة مدة التثبيت" data-i18n-title="ui.dwellMore">+</button>
                 </div>
                 <div class="setting-row">
@@ -143,78 +181,87 @@
                 </section>
             </aside>
 
-            <aside id="about-panel" class="glass-panel popover" data-control-region aria-labelledby="about-panel-heading" hidden>
+            <aside id="about-panel" class="glass-panel popover" data-control-region aria-labelledby="about-panel-heading" tabindex="0" hidden>
                 <div class="panel-heading">
                     <h2 id="about-panel-heading" data-i18n="ui.about">حول المشروع</h2>
                     <button type="button" class="glass-button icon-button panel-close" data-close-panel="about-panel" aria-label="إغلاق" data-i18n-aria-label="ui.close" title="إغلاق" data-i18n-title="ui.close"><i data-lucide="x" aria-hidden="true"></i></button>
                 </div>
-                <h3 data-i18n="about.ideaTitle">فكرة المشروع</h3>
-                <p data-i18n="about.idea">يسمح التطبيق بالرسم والكتابة وإنشاء الأشكال بإيماءات اليد، دون لمس الشاشة أو استخدام قلم إلكتروني. تحلّل الرؤية الحاسوبية والذكاء الاصطناعي صور الكاميرا لتحويل حركة اليد إلى أوامر رقمية.</p>
-                <h3 data-i18n="about.how">كيف يعمل المشروع؟</h3>
-                <ol>
-                    <li data-i18n="about.step.capture">تلتقط الكاميرا صورًا متتابعة لليد.</li>
-                    <li data-i18n="about.step.landmarks">يحدد نموذج MediaPipe‏ ٢١ نقطة تمثل أطراف الأصابع ومفاصلها والمعصم.</li>
-                    <li data-i18n="about.step.analyze">يحلل البرنامج إحداثيات هذه النقاط والمسافات والزوايا بينها لتمييز الإيماءة.</li>
-                    <li data-i18n="about.step.action">يحوّل الإيماءة إلى أمر مثل الرسم أو المحو أو اختيار اللون.</li>
-                    <li data-i18n="about.step.draw">تعرض لوحة HTML Canvas الخطوط والأشكال على الشاشة فورًا.</li>
-                </ol>
-                <h3 data-i18n="about.concepts">المفاهيم العلمية</h3>
-                <p data-i18n="about.conceptsText">الذكاء الاصطناعي وتعلّم الآلة، والرؤية الحاسوبية، ومعالجة الصور والفيديو، وتتبع الحركة، والتفاعل بين الإنسان والحاسوب، والإحداثيات والهندسة.</p>
-                <h3 data-i18n="about.uses">التطبيقات العملية</h3>
-                <p data-i18n="about.usesText">التحكم دون لمس، واللوحات التعليمية التفاعلية، والواقع المعزز والافتراضي، والألعاب، وأنظمة التحكم بالإيماءات، والتصميم الرقمي.</p>
-                <h3 data-i18n="about.privacy">الخصوصية</h3>
-                <p data-i18n="about.privacyText">يعالج نموذج تتبع اليد إطارات الكاميرا داخل المتصفح. لا يرسل التطبيق إطارات الفيديو إلى خادم خارجي للتتبع. يحمّل التطبيق النموذج والأيقونات من ملفاته المحلية، ويمكن تشغيله دون اتصال بالإنترنت.</p>
-                <h3 data-i18n="about.tech">التقنيات المستخدمة</h3>
-                <ul class="tech-list">
-                    <li><bdi lang="en" dir="ltr">HTML</bdi></li>
-                    <li><bdi lang="en" dir="ltr">CSS</bdi></li>
-                    <li><bdi lang="en" dir="ltr">JavaScript</bdi></li>
-                    <li><bdi lang="en" dir="ltr">MediaPipe Hands</bdi></li>
-                    <li><bdi lang="en" dir="ltr">WebAssembly</bdi></li>
-                    <li><bdi lang="en" dir="ltr">Canvas API</bdi></li>
+                <div class="about-identity">
+                    <img src="assets/logo.svg" alt="" width="58" height="58">
+                    <div>
+                        <strong lang="ar" dir="rtl">الرسم في الهواء</strong>
+                        <span lang="en" dir="ltr">Air Canvas</span>
+                        <p data-i18n="product.description">ارسم بإيماءات يدك باستخدام الذكاء الاصطناعي</p>
+                    </div>
+                </div>
+                <ul class="about-stats">
+                    <li><i data-lucide="scan-line" aria-hidden="true"></i><strong data-i18n="about.number.landmarks">٢١</strong><span data-i18n="about.stat.landmarks">نقطة لتتبع اليد</span></li>
+                    <li><i data-lucide="hand" aria-hidden="true"></i><strong data-i18n="about.number.gestures">٥</strong><span data-i18n="about.stat.gestures">إيماءات</span></li>
+                    <li><i data-lucide="palette" aria-hidden="true"></i><strong data-i18n="about.number.colors">١٠</strong><span data-i18n="about.stat.colors">ألوان</span></li>
                 </ul>
-                <h3 data-i18n="about.development">تطوير المشروع</h3>
-                <p data-i18n="about.developmentText">بُنيت النسخة التعليمية على مشروع Aurora Air Canvas مفتوح المصدر للمطوّر shard-c6، مع تحسينات في الأداء والإيماءات وأدوات الرسم والواجهة. ساعدت أدوات الذكاء الاصطناعي في تحليل الكود وتطويره واختباره، ضمن عملية مراجعة وتجربة بشرية.</p>
-                <ul class="project-links">
-                    <li><a href="https://github.com/Mohammad-Dawoud/aurora-air-canvas" target="_blank" rel="noopener noreferrer" data-i18n="about.currentRepo">مستودع النسخة التعليمية</a></li>
-                    <li><a href="https://github.com/shard-c6/aurora-air-canvas" target="_blank" rel="noopener noreferrer" data-i18n="about.sourceRepo">المشروع الأصلي</a></li>
-                    <li><a href="https://github.com/Mohammad-Dawoud/aurora-air-canvas/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="about.license">ترخيص MIT</a></li>
-                </ul>
+                <section class="about-section">
+                    <h3 data-i18n="about.ideaTitle">فكرة المشروع</h3>
+                    <p data-i18n="idea">تتحوّل حركة يدك أمام الكاميرا إلى خطوط وأشكال على اللوحة، دون لمس الشاشة.</p>
+                </section>
+                <section class="about-section">
+                    <h3 data-i18n="about.how">كيف يعمل المشروع؟</h3>
+                    <ol class="about-flow">
+                        <li><i data-lucide="camera" aria-hidden="true"></i><span data-i18n="about.step.capture">التقاط الصورة</span></li>
+                        <li><i data-lucide="scan-line" aria-hidden="true"></i><span data-i18n="about.step.landmarks">اكتشاف نقاط اليد</span></li>
+                        <li><i data-lucide="workflow" aria-hidden="true"></i><span data-i18n="about.step.analyze">تحليل الإيماءة</span></li>
+                        <li><i data-lucide="pen-tool" aria-hidden="true"></i><span data-i18n="about.step.action">تنفيذ أمر الرسم</span></li>
+                    </ol>
+                </section>
+                <div class="about-columns">
+                    <section class="about-section">
+                        <h3 data-i18n="about.concepts">المفاهيم العلمية</h3>
+                        <ul class="about-grid">
+                        <li><i data-lucide="brain" aria-hidden="true"></i><span data-i18n="about.concept.ai">الذكاء الاصطناعي</span></li>
+                        <li><i data-lucide="scan-eye" aria-hidden="true"></i><span data-i18n="about.concept.vision">الرؤية الحاسوبية</span></li>
+                        <li><i data-lucide="move" aria-hidden="true"></i><span data-i18n="about.concept.motion">تتبّع الحركة</span></li>
+                        <li><i data-lucide="ruler" aria-hidden="true"></i><span data-i18n="about.concept.geometry">الإحداثيات والهندسة</span></li>
+                        </ul>
+                    </section>
+                    <section class="about-section">
+                        <h3 data-i18n="about.uses">التطبيقات العملية</h3>
+                        <ul class="about-grid">
+                        <li><i data-lucide="hand" aria-hidden="true"></i><span data-i18n="about.use.touchless">التحكم دون لمس</span></li>
+                        <li><i data-lucide="presentation" aria-hidden="true"></i><span data-i18n="about.use.education">اللوحات التعليمية</span></li>
+                        <li><i data-lucide="gamepad-2" aria-hidden="true"></i><span data-i18n="about.use.games">الألعاب والواقع الممتد</span></li>
+                        <li><i data-lucide="pen-tool" aria-hidden="true"></i><span data-i18n="about.use.design">التصميم الرقمي</span></li>
+                        </ul>
+                    </section>
+                </div>
+                <div class="about-columns">
+                    <section class="about-section about-note">
+                        <i data-lucide="shield-check" aria-hidden="true"></i><h3 data-i18n="about.privacy">خصوصية الكاميرا</h3>
+                        <p data-i18n="privacyText">تُعالَج إطارات الكاميرا داخل المتصفح، ولا تُرسَل إلى خادم خارجي.</p>
+                    </section>
+                    <section class="about-section about-note">
+                        <i data-lucide="wifi-off" aria-hidden="true"></i><h3 data-i18n="about.offline">التشغيل دون إنترنت</h3>
+                        <p data-i18n="offlineText">النموذج والأيقونات مرفقة مع المشروع للتشغيل دون اتصال.</p>
+                    </section>
+                </div>
+                <section class="about-section">
+                    <h3 data-i18n="about.tech">التقنيات المستخدمة</h3>
+                    <ul class="tech-list">
+                        <li lang="en" dir="ltr">HTML</li>
+                        <li lang="en" dir="ltr">CSS</li>
+                        <li lang="en" dir="ltr">JavaScript</li>
+                        <li lang="en" dir="ltr">MediaPipe Hands</li>
+                        <li lang="en" dir="ltr">WebAssembly</li>
+                        <li lang="en" dir="ltr">Canvas API</li>
+                    </ul>
+                </section>
+                <a class="about-repository" href="https://github.com/Mohammad-Dawoud/aurora-air-canvas" target="_blank" rel="noopener noreferrer">
+                    <i data-lucide="github" aria-hidden="true"></i><span data-i18n="about.repository">مستودع المشروع على GitHub</span>
+                </a>
+                <div class="about-signature" dir="ltr" lang="en">Made By M.S.D<span class="visually-hidden">🇵🇸</span><img src="assets/palestine.svg" alt="" width="22" height="11"></div>
             </aside>
 
             <div id="toast-container" aria-live="polite"></div>
         </div>
 
-        <aside id="shape-panel" class="glass-panel popover" data-control-region aria-label="الأشكال الهندسية" data-i18n-aria-label="ui.shapePanel" hidden>
-            <div class="shape-options" role="group" aria-label="اختيار شكل هندسي" data-i18n-aria-label="ui.shapeChoice">
-                <button class="glass-button icon-button" data-tool="line" title="خط مستقيم" data-i18n-title="tool.line" aria-label="خط مستقيم" data-i18n-aria-label="tool.line" aria-pressed="false"><i data-lucide="minus" aria-hidden="true"></i></button>
-                <button class="glass-button icon-button" data-tool="rectangle" title="مستطيل" data-i18n-title="tool.rectangle" aria-label="مستطيل" data-i18n-aria-label="tool.rectangle" aria-pressed="false"><i data-lucide="rectangle-horizontal" aria-hidden="true"></i></button>
-                <button class="glass-button icon-button" data-tool="square" title="مربع" data-i18n-title="tool.square" aria-label="مربع" data-i18n-aria-label="tool.square" aria-pressed="false"><i data-lucide="square" aria-hidden="true"></i></button>
-                <button class="glass-button icon-button" data-tool="circle" title="دائرة" data-i18n-title="tool.circle" aria-label="دائرة" data-i18n-aria-label="tool.circle" aria-pressed="false"><i data-lucide="circle" aria-hidden="true"></i></button>
-                <button class="glass-button icon-button" data-tool="triangle" title="مثلث" data-i18n-title="tool.triangle" aria-label="مثلث" data-i18n-aria-label="tool.triangle" aria-pressed="false"><i data-lucide="triangle" aria-hidden="true"></i></button>
-            </div>
-        </aside>
-
-        <footer id="drawing-toolbar" class="glass-panel drawing-toolbar" data-control-region aria-label="أدوات الرسم" data-i18n-aria-label="ui.tools">
-            <div class="tool-group" role="group" aria-label="أدوات الرسم والمقاسات" data-i18n-aria-label="ui.sizes">
-                <button id="tool-pen" class="glass-button icon-button" aria-label="القلم الحر" data-i18n-aria-label="tool.pen" title="القلم الحر" data-i18n-title="tool.pen" aria-pressed="true"><i data-lucide="pen-tool" aria-hidden="true"></i></button>
-                <button id="btn-shapes" class="glass-button" title="الأشكال" aria-expanded="false" aria-controls="shape-panel"><i data-lucide="shapes" aria-hidden="true"></i><span>الأشكال</span></button>
-                <button id="tool-eraser" class="glass-button icon-button" aria-label="ممحاة الفأرة واللمس" data-i18n-aria-label="ui.pointerEraser" title="ممحاة الفأرة واللمس" data-i18n-title="ui.pointerEraser" aria-pressed="false"><i data-lucide="eraser" aria-hidden="true"></i></button>
-                <button class="glass-button step" data-size="brush" data-step="-1" aria-label="تقليل سماكة القلم" data-i18n-aria-label="ui.penSmaller" title="تقليل سماكة القلم" data-i18n-title="ui.penSmaller">−</button>
-                <output id="brush-size-val" aria-label="سماكة القلم" data-i18n-aria-label="ui.penSize" title="سماكة القلم" data-i18n-title="ui.penSize">٨ بكسل</output>
-                <button class="glass-button step" data-size="brush" data-step="1" aria-label="زيادة سماكة القلم" data-i18n-aria-label="ui.penBigger" title="زيادة سماكة القلم" data-i18n-title="ui.penBigger">+</button>
-                <button class="glass-button step" data-size="eraser" data-step="-4" aria-label="تقليل حجم الممحاة" data-i18n-aria-label="ui.eraserSmaller" title="تقليل حجم الممحاة" data-i18n-title="ui.eraserSmaller">−</button>
-                <output id="eraser-size-val" aria-label="حجم الممحاة" data-i18n-aria-label="ui.eraserSize" title="حجم الممحاة" data-i18n-title="ui.eraserSize">٤٢ بكسل</output>
-                <button class="glass-button step" data-size="eraser" data-step="4" aria-label="زيادة حجم الممحاة" data-i18n-aria-label="ui.eraserBigger" title="زيادة حجم الممحاة" data-i18n-title="ui.eraserBigger">+</button>
-            </div>
-            <div class="tool-group" role="group" aria-label="إجراءات اللوحة" data-i18n-aria-label="ui.actions">
-                <button id="btn-undo" class="glass-button icon-button" aria-label="تراجع" data-i18n-aria-label="ui.undo" title="تراجع" data-i18n-title="ui.undo"><i data-lucide="undo-2" aria-hidden="true"></i></button>
-                <button id="btn-redo" class="glass-button icon-button" aria-label="إعادة" data-i18n-aria-label="ui.redo" title="إعادة" data-i18n-title="ui.redo"><i data-lucide="redo-2" aria-hidden="true"></i></button>
-                <button id="btn-clear" class="glass-button icon-button" aria-label="مسح اللوحة" data-i18n-aria-label="ui.clear" title="مسح اللوحة" data-i18n-title="ui.clear"><i data-lucide="trash-2" aria-hidden="true"></i></button>
-                <button id="btn-export" class="glass-button icon-button" aria-label="حفظ الرسم" data-i18n-aria-label="ui.save" title="حفظ الرسم" data-i18n-title="ui.save"><i data-lucide="download" aria-hidden="true"></i></button>
-                <button id="btn-landmarks" class="glass-button icon-button" aria-label="نقاط تتبع اليد" data-i18n-aria-label="ui.landmarks" title="نقاط تتبع اليد" data-i18n-title="ui.landmarks" aria-pressed="true"><i data-lucide="scan-line" aria-hidden="true"></i></button>
-            </div>
-        </footer>
         <div id="select-cursor" aria-hidden="true" hidden></div>
     </main>
 </body>
